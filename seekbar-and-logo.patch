@@ -1,0 +1,985 @@
+diff --git a/img/vc_logo.png b/img/vc_logo.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ed61fa45200aaf51a74272fa25c74ac1dca90a3
+GIT binary patch
+literal 18708
+zcmXVW1yEc~)9&J~!F}=I?(XjHvbYBb7Tn$4-66OWTmmodZowtE!`=Mft=dzkYUj-K
+z^t3<Ikt#~kD2N1z0000*Rz^Y%0DwRSKTz<n;D7qo_@uxu1ZNptR{#L%%fAN#kd=c6
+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
+Z0RW%?7s-O-Mm_)l002ovPDHLkV1mf~fEEA%
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/MainWindow.cpp b/src/MainWindow.cpp
+index f2e9239..534bd2a 100644
+--- a/src/MainWindow.cpp
++++ b/src/MainWindow.cpp
+@@ -18,6 +18,14 @@
+ #include <QPixmap>
+ #include <QPainter>
+ #include <QPainterPath>
++#include <QSlider>
++#include <QLabel>
++#include <QHBoxLayout>
++#include <QMouseEvent>
++#include <QStyle>
++#include <QStyleOptionSlider>
++#include <algorithm>
++#include <climits>
+ #include <cmath>
+ 
+ #include "MainWindow.h"
+@@ -47,6 +55,37 @@ enum button_choices_e
+ };
+ 
+ 
++/**
++ * Slider that jumps straight to the position that was clicked, instead of moving one page step towards it.
++ * Dragging the handle still works as usual afterwards.
++ */
++class SeekSlider : public QSlider
++{
++  public:
++	using QSlider::QSlider;
++
++  protected:
++	void mousePressEvent(QMouseEvent* evt) override
++	{
++		if (evt->button() == Qt::LeftButton && maximum() > minimum())
++		{
++			QStyleOptionSlider opt;
++			initStyleOption(&opt);
++			const QRect groove = style()->subControlRect(QStyle::CC_Slider, &opt, QStyle::SC_SliderGroove, this);
++			const QRect handle = style()->subControlRect(QStyle::CC_Slider, &opt, QStyle::SC_SliderHandle, this);
++			if (!handle.contains(evt->pos()))
++			{
++				const int span = std::max(1, groove.width() - handle.width());
++				const int pos = evt->pos().x() - groove.x() - handle.width() / 2;
++				// Move the handle under the mouse cursor, the default handling below then starts dragging it
++				setValue(QStyle::sliderValueFromPosition(minimum(), maximum(), pos, span, opt.upsideDown));
++			}
++		}
++		QSlider::mousePressEvent(evt);
++	}
++};
++
++
+ static QPixmap recolorPixmapWhite(const QPixmap& source)
+ {
+ 	QImage image = source.toImage().convertToFormat(QImage::Format_ARGB32);
+@@ -157,6 +196,9 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
+ 	connect(m_themeButton, &QPushButton::clicked, this, &MainWindow::onThemeButtonClicked);
+ 	ui->mainControlLineLayout->addWidget(m_themeButton);
+ 
++	createSeekBar();
++	createLogo();
++
+ 	settingsSection = new ExpandableSection("Settings", 200, this);
+ 	settingsSection->setContentLayout(*ui->settingsWidget->layout());
+ 	layout()->addWidget(settingsSection);
+@@ -670,6 +712,9 @@ void MainWindow::onStartPlayingSound(bool preview, QString filename)
+ 	ui->b_stop->setEnabled(true);
+ 	ui->b_pause->setEnabled(true);
+ 	ui->b_pause->setIcon(m_pauseIcon);
++
++	m_seekTimer->start();
++	updateSeekBar(true);
+ }
+ 
+ 
+@@ -679,6 +724,7 @@ void MainWindow::onStopPlayingSound()
+ 	ui->playingLabel->setText("");
+ 	ui->playingIconLabel->hide();
+ 	ui->b_pause->setIcon(m_pauseIcon);
++	resetSeekBar();
+ }
+ 
+ 
+@@ -703,6 +749,165 @@ void MainWindow::onPlayingIconTimer()
+ }
+ 
+ 
++void MainWindow::createLogo()
++{
++	const int logoHeight = 56; // in device independent pixels
++
++	m_logoLabel = new QLabel(this);
++	m_logoLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
++	m_logoLabel->setAlignment(Qt::AlignCenter);
++	m_logoLabel->setContentsMargins(0, 4, 0, 2);
++
++	QPixmap logo(":/icon/img/vc_logo.png");
++	if (!logo.isNull())
++	{
++		// Scale for the actual screen resolution so the logo stays sharp on high dpi displays
++		const qreal dpr = devicePixelRatioF();
++		QPixmap scaled = logo.scaledToHeight((int)(logoHeight * dpr + 0.5), Qt::SmoothTransformation);
++		scaled.setDevicePixelRatio(dpr);
++		m_logoLabel->setPixmap(scaled);
++	}
++	else
++		m_logoLabel->hide();
++
++	// Very top of the window, above the sound buttons
++	ui->verticalLayout_2->insertWidget(0, m_logoLabel);
++}
++
++
++void MainWindow::createSeekBar()
++{
++	m_seekDurationMs = 0;
++
++	m_seekWidget = new QWidget(this);
++	QHBoxLayout* seekLayout = new QHBoxLayout(m_seekWidget);
++	seekLayout->setContentsMargins(9, 0, 9, 3);
++	seekLayout->setSpacing(6);
++
++	m_seekPositionLabel = new QLabel(formatPlaybackTime(0.0), m_seekWidget);
++	m_seekPositionLabel->setMinimumWidth(50);
++	m_seekPositionLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
++
++	m_seekSlider = new SeekSlider(Qt::Horizontal, m_seekWidget);
++	m_seekSlider->setRange(0, 0);
++	m_seekSlider->setSingleStep(1000); // Arrow keys: 1 second
++	m_seekSlider->setPageStep(10000); // Page up/down: 10 seconds
++	m_seekSlider->setEnabled(false);
++	m_seekSlider->setToolTip("Click or drag to jump to any position of the playing sound");
++
++	m_seekDurationLabel = new QLabel(formatPlaybackTime(0.0), m_seekWidget);
++	m_seekDurationLabel->setMinimumWidth(50);
++	m_seekDurationLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
++
++	seekLayout->addWidget(m_seekPositionLabel);
++	seekLayout->addWidget(m_seekSlider, 1);
++	seekLayout->addWidget(m_seekDurationLabel);
++
++	// Directly below the play/pause/stop line, so above the volume sliders
++	ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->indexOf(ui->mainControlLine) + 1, m_seekWidget);
++
++	m_seekTimer = new QTimer(this);
++	m_seekTimer->setInterval(100);
++	connect(m_seekTimer, &QTimer::timeout, this, &MainWindow::onSeekTimer);
++
++	// The handle is not seeking while it is dragged around, only when it is let go
++	connect(m_seekSlider, &QSlider::sliderMoved, this, &MainWindow::onSeekSliderMoved);
++	connect(m_seekSlider, &QSlider::sliderReleased, this, &MainWindow::onSeekSliderReleased);
++	// Keyboard and mouse wheel
++	connect(m_seekSlider, &QSlider::actionTriggered, this, &MainWindow::onSeekActionTriggered);
++}
++
++
++QString MainWindow::formatPlaybackTime(double seconds)
++{
++	const int total = std::max(0, (int)seconds);
++	const int h = total / 3600;
++	const int m = (total / 60) % 60;
++	const int s = total % 60;
++	if (h > 0)
++		return QString("%1:%2:%3").arg(h).arg(m, 2, 10, QChar('0')).arg(s, 2, 10, QChar('0'));
++	return QString("%1:%2").arg(m).arg(s, 2, 10, QChar('0'));
++}
++
++
++void MainWindow::resetSeekBar()
++{
++	m_seekTimer->stop();
++	m_seekDurationMs = 0;
++	m_seekSlider->setEnabled(false);
++	m_seekSlider->setRange(0, 0);
++	m_seekSlider->setValue(0);
++	m_seekPositionLabel->setText(formatPlaybackTime(0.0));
++	m_seekDurationLabel->setText(formatPlaybackTime(0.0));
++}
++
++
++void MainWindow::updateSeekBar(bool force)
++{
++	Sampler* sampler = sb_getSampler();
++	if (!sampler || !sampler->canSeek())
++	{
++		resetSeekBar();
++		return;
++	}
++
++	const qint64 durationMs = (qint64)(sampler->getPlaybackDuration() * 1000.0 + 0.5);
++	if (force || durationMs != m_seekDurationMs)
++	{
++		m_seekDurationMs = durationMs;
++		m_seekSlider->setRange(0, (int)std::min<qint64>(durationMs, INT_MAX));
++		m_seekDurationLabel->setText(formatPlaybackTime((double)durationMs / 1000.0));
++	}
++	m_seekSlider->setEnabled(true);
++
++	// Don't fight the user while the handle is dragged around
++	if (!m_seekSlider->isSliderDown())
++	{
++		const double position = sampler->getPlaybackPosition();
++		m_seekSlider->setValue((int)std::min<qint64>((qint64)(position * 1000.0 + 0.5), INT_MAX));
++		m_seekPositionLabel->setText(formatPlaybackTime(position));
++	}
++}
++
++
++void MainWindow::seekToSliderPosition()
++{
++	Sampler* sampler = sb_getSampler();
++	if (sampler)
++		sampler->seekPlayback((double)m_seekSlider->sliderPosition() / 1000.0);
++
++	// Show where we really ended up
++	updateSeekBar(false);
++}
++
++
++void MainWindow::onSeekTimer()
++{
++	updateSeekBar(false);
++}
++
++
++void MainWindow::onSeekSliderMoved(int value)
++{
++	m_seekPositionLabel->setText(formatPlaybackTime((double)value / 1000.0));
++}
++
++
++void MainWindow::onSeekSliderReleased()
++{
++	seekToSliderPosition();
++}
++
++
++void MainWindow::onSeekActionTriggered(int action)
++{
++	// While dragging we seek on release, everything else (keys, mouse wheel) seeks right away
++	if (action == QAbstractSlider::SliderNoAction || m_seekSlider->isSliderDown())
++		return;
++	seekToSliderPosition();
++}
++
++
+ void MainWindow::openHotkeySetDialog(size_t buttonId)
+ {
+ 	openHotkeySetDialog(buttonId, this);
+diff --git a/src/MainWindow.h b/src/MainWindow.h
+index f773288..44591c4 100644
+--- a/src/MainWindow.h
++++ b/src/MainWindow.h
+@@ -19,6 +19,8 @@
+ #include <QList>
+ #include <QUrl>
+ #include <QRadioButton>
++#include <QSlider>
++#include <QLabel>
+ 
+ 
+ #include "ui_MainWindow.h"
+@@ -86,6 +88,11 @@ class MainWindow : public QWidget
+ 	void onVolumeSliderContextMenuLocal(const QPoint& point);
+ 	void onVolumeSliderContextMenuRemote(const QPoint& point);
+ 
++	void onSeekTimer();
++	void onSeekSliderMoved(int value);
++	void onSeekSliderReleased();
++	void onSeekActionTriggered(int action);
++
+ 	void onSetConfig();
+ 	void onConfigHotkey();
+ 
+@@ -113,6 +120,12 @@ class MainWindow : public QWidget
+ 	void openButtonColorDialog(size_t buttonId);
+ 	QString unescapeCustomText(const QString& text);
+ 	void applyTheme(ThemeMode mode);
++	void createSeekBar();
++	void createLogo();
++	void updateSeekBar(bool force);
++	void resetSeekBar();
++	void seekToSliderPosition();
++	static QString formatPlaybackTime(double seconds);
+ 
+ 	class ModelObserver : public ConfigModel::Observer
+ 	{
+@@ -141,6 +154,13 @@ class MainWindow : public QWidget
+ 	ExpandableSection* settingsSection;
+ 	ExpandableSection* configsSection;
+ 	QTimer* playingIconTimer;
++	QTimer* m_seekTimer;
++	QLabel* m_logoLabel;
++	QWidget* m_seekWidget;
++	QSlider* m_seekSlider;
++	QLabel* m_seekPositionLabel;
++	QLabel* m_seekDurationLabel;
++	qint64 m_seekDurationMs;
+ 	int playingIconIndex;
+ 	QIcon m_pauseIcon;
+ 	QIcon m_playIcon;
+diff --git a/src/SampleProducerThread.cpp b/src/SampleProducerThread.cpp
+index aa92118..15ba9ca 100644
+--- a/src/SampleProducerThread.cpp
++++ b/src/SampleProducerThread.cpp
+@@ -57,6 +57,13 @@ void SampleProducerThread::setSource(SampleSource* source)
+ 	m_mutex.unlock();
+ }
+ 
++
++void SampleProducerThread::runExclusive(const std::function<void()>& func)
++{
++	Lock lock(m_mutex);
++	func();
++}
++
+ #define MIN_BUFFER_SAMPLES (48000 / 2)
+ void SampleProducerThread::run()
+ {
+diff --git a/src/SampleProducerThread.h b/src/SampleProducerThread.h
+index 240cfb6..6451e7b 100644
+--- a/src/SampleProducerThread.h
++++ b/src/SampleProducerThread.h
+@@ -11,6 +11,7 @@
+ 
+ #include <thread>
+ #include <vector>
++#include <functional>
+ 
+ #include "SampleProducer.h"
+ 
+@@ -36,6 +37,10 @@ class SampleProducerThread : public SampleProducer
+ 	bool isRunning();
+ 	void setSource(SampleSource* source);
+ 
++	// Runs func while the producer thread is guaranteed to be idle, i.e. it is not reading from the source or
++	// writing into any of the buffers. Used to seek the source and flush the buffers without racing the thread.
++	void runExclusive(const std::function<void()>& func);
++
+   private:
+ 	void run();
+ 	void threadFunc();
+diff --git a/src/inputfileffmpeg.cpp b/src/inputfileffmpeg.cpp
+index d090eb6..158dfc0 100644
+--- a/src/inputfileffmpeg.cpp
++++ b/src/inputfileffmpeg.cpp
+@@ -96,8 +96,8 @@ class InputFileFFmpeg : public InputFile
+ 	std::atomic<bool> m_done;
+ 	std::mutex m_mutex;
+ 	int64_t m_decodedSamples;
+-	int64_t m_convertedSamples;
+-	int64_t m_maxConvertedSamples;
++	int64_t m_positionSamples; // Absolute position (in output samples) of the next sample that will be produced
++	int64_t m_endPositionSamples; // Absolute position at which playback ends, 0 = play until end of file
+ 	int64_t m_nextSeekTimestamp;
+ 	int64_t m_skipSamples;
+ };
+@@ -127,8 +127,8 @@ void InputFileFFmpeg::reset()
+ 	m_opened = false;
+ 	m_done = false;
+ 	m_decodedSamples = 0;
+-	m_convertedSamples = 0;
+-	m_maxConvertedSamples = 0;
++	m_positionSamples = 0;
++	m_endPositionSamples = 0;
+ 	m_nextSeekTimestamp = 0;
+ 	m_skipSamples = 0;
+ }
+@@ -234,7 +234,7 @@ bool InputFileFFmpeg::openInternal(const char* filename, double startPosSeconds,
+ 		seekNoLock(startPosSeconds);
+ 
+ 	if (playTimeSeconds > 0.0)
+-		m_maxConvertedSamples = uint64_t(playTimeSeconds * (double)m_outputSamplerate + 0.5);
++		m_endPositionSamples = m_positionSamples + int64_t(playTimeSeconds * (double)m_outputSamplerate + 0.5);
+ 
+ 	return true;
+ }
+@@ -262,12 +262,27 @@ int InputFileFFmpeg::open(const char* filename, double startPosSeconds /*= 0.0*/
+ 
+ int InputFileFFmpeg::seekNoLock(double seconds)
+ {
++	if (seconds < 0.0)
++		seconds = 0.0;
++
+ 	AVRational time_base = m_fmtCtx->streams[m_streamIndex]->time_base;
+ 	int64_t ts = (int64_t)(seconds / av_q2d(time_base));
+ 	if (checkFFmpegErr(avformat_seek_file(m_fmtCtx, m_streamIndex, INT64_MIN, ts, ts, 0), "Seeking failed") < 0)
+ 		return -1;
+ 	avcodec_flush_buffers(m_codecCtx);
++
++	// Throw away whatever the resampler may still hold from before the seek
++	if (m_swrCtx)
++	{
++		swr_close(m_swrCtx);
++		if (checkFFmpegErr(swr_init(m_swrCtx), "Cannot re-initialize resample context after seek") < 0)
++			return -1;
++	}
++
+ 	m_nextSeekTimestamp = ts;
++	m_skipSamples = 0;
++	m_done = false; // We might have been at the end of the file already
++	m_positionSamples = (int64_t)(seconds * (double)m_outputSamplerate + 0.5);
+ 	return 0;
+ }
+ 
+@@ -326,16 +341,20 @@ int InputFileFFmpeg::handleDecoded(AVFrame* frame, SampleProducer* sb)
+ 			return res;
+ 		int64_t outSamples = std::max(int64_t(0), res - m_skipSamples);
+ 		int64_t skippedSamples = res - outSamples;
+-		if (m_maxConvertedSamples > 0 && outSamples > (m_maxConvertedSamples - m_convertedSamples))
++		if (m_endPositionSamples > 0)
+ 		{
+-			outSamples = m_maxConvertedSamples - m_convertedSamples;
+-			m_done = true;
++			const int64_t samplesLeft = std::max(int64_t(0), m_endPositionSamples - m_positionSamples);
++			if (outSamples >= samplesLeft)
++			{
++				outSamples = samplesLeft;
++				m_done = true;
++			}
+ 		}
+ 		if (outSamples > 0)
+ 			sb->produce(((int16_t*)m_outBuf) + (skippedSamples * m_outputChannels), outSamples);
+ 
+ 		m_skipSamples -= skippedSamples;
+-		m_convertedSamples += outSamples;
++		m_positionSamples += outSamples;
+ 		generatedSamples += outSamples;
+ 		frame = nullptr; // Only use the frame for the first conversion, then pass NULL to flush the resampler
+ 	} while (
+@@ -480,14 +499,20 @@ int InputFileFFmpeg::closeNoLock()
+ }
+ 
+ 
++// Returns the estimated length of the whole file in output samples, or 0 if the length is unknown
+ int64_t InputFileFFmpeg::outputSamplesEstimation() const
+ {
++	if (!m_fmtCtx || m_streamIndex < 0 || (unsigned)m_streamIndex >= m_fmtCtx->nb_streams)
++		return 0;
++
+ 	AVStream* stream = m_fmtCtx->streams[m_streamIndex];
+-	if (stream->duration > 0)
++	if (stream->duration > 0 && stream->time_base.den > 0)
+ 		return stream->duration * (int64_t)stream->time_base.num * (int64_t)m_outputSamplerate /
+ 			   (int64_t)stream->time_base.den;
+-	else
++	else if (m_fmtCtx->duration > 0)
+ 		return m_fmtCtx->duration * m_outputSamplerate / AV_TIME_BASE;
++
++	return 0;
+ }
+ 
+ 
+diff --git a/src/qtres.qrc b/src/qtres.qrc
+index 4740aba..970ae10 100644
+--- a/src/qtres.qrc
++++ b/src/qtres.qrc
+@@ -11,5 +11,6 @@
+     <file>../img/rpmb_icon_64.png</file>
+     <file>../img/checkmark.png</file>
+     <file>../img/dropdown_arrow.png</file>
++    <file>../img/vc_logo.png</file>
+   </qresource>
+ </RCC>
+diff --git a/src/samples.cpp b/src/samples.cpp
+index 91139e5..80b216d 100644
+--- a/src/samples.cpp
++++ b/src/samples.cpp
+@@ -17,6 +17,7 @@
+ 
+ #include <queue>
+ #include <vector>
++#include <algorithm>
+ #include <cassert>
+ #include <math.h>
+ 
+@@ -188,6 +189,10 @@ int Sampler::fetchInputSamples(short* samples, int count, int channels, bool* fi
+ 	int written =
+ 		fetchSamples(m_sbCapture, m_peakMeterCapture, samples, count, channels, true, 0, 1, m_muteMyself, m_muteMyself);
+ 
++	// What is sent to the server defines how far the sound has been played
++	if (written > 0 && m_state == ePLAYING)
++		m_positionSamples += written;
++
+ 	if (m_state == ePLAYING && m_inputFile && m_inputFile->done())
+ 	{
+ 		SampleBuffer::Lock sbl(m_sbCapture.getMutex());
+@@ -223,6 +228,10 @@ int Sampler::fetchOutputSamples(
+ 	if (written > 0)
+ 		*channelFillMask |= (bitMaskLeft | bitMaskRight);
+ 
++	// Previews are only played locally, so the local playback defines the position
++	if (written > 0 && m_state == ePLAYING_PREVIEW)
++		m_positionSamples += written;
++
+ 	if (m_state == ePLAYING_PREVIEW && m_inputFile && m_inputFile->done())
+ 	{
+ 		SampleBuffer::Lock sbl(m_sbPlayback.getMutex());
+@@ -305,6 +314,8 @@ void Sampler::stopSoundInternal()
+ 		m_inputFile->close();
+ 		delete m_inputFile;
+ 		m_inputFile = nullptr;
++		m_positionSamples = 0;
++		m_durationSamples = 0;
+ 
+ 		// Clear buffers
+ 		SampleBuffer::Lock sblc(m_sbCapture.getMutex());
+@@ -335,6 +346,9 @@ bool Sampler::playSoundInternal(const SoundInfo& sound, bool preview)
+ 	m_soundDbSetting = (double)sound.volume;
+ 	setVolumeDb(m_globalDbSettingLocal + m_soundDbSetting);
+ 
++	m_durationSamples = m_inputFile->outputSamplesEstimation();
++	m_positionSamples = (int64_t)(sound.getStartTime() * (double)sampleRate + 0.5);
++
+ 	SampleBuffer::Lock sblc(m_sbCapture.getMutex());
+ 	SampleBuffer::Lock sblp(m_sbPlayback.getMutex());
+ 
+@@ -362,6 +376,69 @@ bool Sampler::playSoundInternal(const SoundInfo& sound, bool preview)
+ }
+ 
+ 
++bool Sampler::canSeek() const
++{
++	const state_e state = m_state;
++	return m_durationSamples > 0 && (state == ePLAYING || state == ePAUSED || state == ePLAYING_PREVIEW);
++}
++
++
++double Sampler::getPlaybackDuration() const
++{
++	return (double)m_durationSamples / (double)sampleRate;
++}
++
++
++double Sampler::getPlaybackPosition() const
++{
++	int64_t pos = m_positionSamples;
++	const int64_t duration = m_durationSamples;
++	if (duration > 0 && pos > duration)
++		pos = duration;
++	return (double)pos / (double)sampleRate;
++}
++
++
++bool Sampler::seekPlayback(double seconds)
++{
++	std::lock_guard<std::mutex> Lock(m_mutex);
++
++	const state_e state = m_state;
++	if (!m_inputFile || (state != ePLAYING && state != ePAUSED && state != ePLAYING_PREVIEW))
++		return false;
++
++	const int64_t durationSamples = m_durationSamples;
++	if (durationSamples <= 0)
++		return false;
++
++	// Don't seek right to the very end, there would be nothing left to hear
++	const double maxSeconds = std::max(0.0, (double)durationSamples / (double)sampleRate - 0.05);
++	seconds = std::min(std::max(seconds, 0.0), maxSeconds);
++
++	// Stop the producer thread while we seek and throw away the samples of the old position, otherwise it might
++	// push samples of the old position into the buffers after we cleared them (or read while we are seeking)
++	bool success = false;
++	m_sampleProducerThread.runExclusive(
++		[&]()
++		{
++			if (m_inputFile->seek(seconds) != 0)
++				return;
++
++			SampleBuffer::Lock sblc(m_sbCapture.getMutex());
++			SampleBuffer::Lock sblp(m_sbPlayback.getMutex());
++			m_sbCapture.consume(nullptr, m_sbCapture.avail());
++			m_sbPlayback.consume(nullptr, m_sbPlayback.avail());
++			success = true;
++		}
++	);
++
++	if (success)
++		m_positionSamples = (int64_t)(seconds * (double)sampleRate + 0.5);
++
++	return success;
++}
++
++
+ void Sampler::pausePlayback()
+ {
+ 	std::lock_guard<std::mutex> Lock(m_mutex);
+diff --git a/src/samples.h b/src/samples.h
+index 5436906..82069ca 100644
+--- a/src/samples.h
++++ b/src/samples.h
+@@ -57,6 +57,16 @@ class Sampler : public QObject
+ 		return m_state;
+ 	}
+ 
++	// Sample rate of everything that runs through the sampler
++	static constexpr int sampleRate = 48000;
++
++	// Seeking. All positions/durations are in seconds and refer to the position inside the sound file.
++	// Position and duration getters are cheap and can be called from any thread.
++	bool seekPlayback(double seconds);
++	double getPlaybackPosition() const;
++	double getPlaybackDuration() const; // <= 0 if the length of the file is unknown
++	bool canSeek() const;
++
+   signals:
+ 	void onStartPlaying(bool preview, QString filename);
+ 	void onStopPlaying();
+@@ -94,4 +104,6 @@ class Sampler : public QObject
+ 	std::atomic<state_e> m_state;
+ 	bool m_localPlayback;
+ 	bool m_muteMyself;
++	std::atomic<int64_t> m_positionSamples{0}; // Position of the sound file that has been played so far
++	std::atomic<int64_t> m_durationSamples{0}; // Length of the whole sound file, 0 if unknown
+ };

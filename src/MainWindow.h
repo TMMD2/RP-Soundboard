@@ -121,6 +121,7 @@ class MainWindow : public QWidget
 	QString unescapeCustomText(const QString& text);
 	void applyTheme(ThemeMode mode);
 	void createSeekBar();
+	void createLogo();
 	void updateSeekBar(bool force);
 	void resetSeekBar();
 	void seekToSliderPosition();
@@ -154,6 +155,7 @@ class MainWindow : public QWidget
 	ExpandableSection* configsSection;
 	QTimer* playingIconTimer;
 	QTimer* m_seekTimer;
+	QLabel* m_logoLabel;
 	QWidget* m_seekWidget;
 	QSlider* m_seekSlider;
 	QLabel* m_seekPositionLabel;

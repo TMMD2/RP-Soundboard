@@ -197,6 +197,7 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 	ui->mainControlLineLayout->addWidget(m_themeButton);
 
 	createSeekBar();
+	createLogo();
 
 	settingsSection = new ExpandableSection("Settings", 200, this);
 	settingsSection->setContentLayout(*ui->settingsWidget->layout());
@@ -745,6 +746,32 @@ void MainWindow::onPlayingIconTimer()
 {
 	setPlayingLabelIcon(playingIconIndex);
 	++playingIconIndex %= 4;
+}
+
+
+void MainWindow::createLogo()
+{
+	const int logoHeight = 56; // in device independent pixels
+
+	m_logoLabel = new QLabel(this);
+	m_logoLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	m_logoLabel->setAlignment(Qt::AlignCenter);
+	m_logoLabel->setContentsMargins(0, 4, 0, 2);
+
+	QPixmap logo(":/icon/img/vc_logo.png");
+	if (!logo.isNull())
+	{
+		// Scale for the actual screen resolution so the logo stays sharp on high dpi displays
+		const qreal dpr = devicePixelRatioF();
+		QPixmap scaled = logo.scaledToHeight((int)(logoHeight * dpr + 0.5), Qt::SmoothTransformation);
+		scaled.setDevicePixelRatio(dpr);
+		m_logoLabel->setPixmap(scaled);
+	}
+	else
+		m_logoLabel->hide();
+
+	// Very top of the window, above the sound buttons
+	ui->verticalLayout_2->insertWidget(0, m_logoLabel);
 }
 
 

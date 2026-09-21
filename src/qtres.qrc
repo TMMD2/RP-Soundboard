@@ -11,5 +11,6 @@
     <file>../img/rpmb_icon_64.png</file>
     <file>../img/checkmark.png</file>
     <file>../img/dropdown_arrow.png</file>
+    <file>../img/vc_logo.png</file>
   </qresource>
 </RCC>
