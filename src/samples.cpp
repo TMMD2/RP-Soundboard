@@ -17,6 +17,7 @@
 
 #include <queue>
 #include <vector>
+#include <algorithm>
 #include <cassert>
 #include <math.h>
 
@@ -188,6 +189,10 @@ int Sampler::fetchInputSamples(short* samples, int count, int channels, bool* fi
 	int written =
 		fetchSamples(m_sbCapture, m_peakMeterCapture, samples, count, channels, true, 0, 1, m_muteMyself, m_muteMyself);
 
+	// What is sent to the server defines how far the sound has been played
+	if (written > 0 && m_state == ePLAYING)
+		m_positionSamples += written;
+
 	if (m_state == ePLAYING && m_inputFile && m_inputFile->done())
 	{
 		SampleBuffer::Lock sbl(m_sbCapture.getMutex());
@@ -222,6 +227,10 @@ int Sampler::fetchOutputSamples(
 
 	if (written > 0)
 		*channelFillMask |= (bitMaskLeft | bitMaskRight);
+
+	// Previews are only played locally, so the local playback defines the position
+	if (written > 0 && m_state == ePLAYING_PREVIEW)
+		m_positionSamples += written;
 
 	if (m_state == ePLAYING_PREVIEW && m_inputFile && m_inputFile->done())
 	{
@@ -305,6 +314,8 @@ void Sampler::stopSoundInternal()
 		m_inputFile->close();
 		delete m_inputFile;
 		m_inputFile = nullptr;
+		m_positionSamples = 0;
+		m_durationSamples = 0;
 
 		// Clear buffers
 		SampleBuffer::Lock sblc(m_sbCapture.getMutex());
@@ -335,6 +346,9 @@ bool Sampler::playSoundInternal(const SoundInfo& sound, bool preview)
 	m_soundDbSetting = (double)sound.volume;
 	setVolumeDb(m_globalDbSettingLocal + m_soundDbSetting);
 
+	m_durationSamples = m_inputFile->outputSamplesEstimation();
+	m_positionSamples = (int64_t)(sound.getStartTime() * (double)sampleRate + 0.5);
+
 	SampleBuffer::Lock sblc(m_sbCapture.getMutex());
 	SampleBuffer::Lock sblp(m_sbPlayback.getMutex());
 
@@ -359,6 +373,69 @@ bool Sampler::playSoundInternal(const SoundInfo& sound, bool preview)
 	emit onStartPlaying(preview, sound.filename);
 
 	return true;
+}
+
+
+bool Sampler::canSeek() const
+{
+	const state_e state = m_state;
+	return m_durationSamples > 0 && (state == ePLAYING || state == ePAUSED || state == ePLAYING_PREVIEW);
+}
+
+
+double Sampler::getPlaybackDuration() const
+{
+	return (double)m_durationSamples / (double)sampleRate;
+}
+
+
+double Sampler::getPlaybackPosition() const
+{
+	int64_t pos = m_positionSamples;
+	const int64_t duration = m_durationSamples;
+	if (duration > 0 && pos > duration)
+		pos = duration;
+	return (double)pos / (double)sampleRate;
+}
+
+
+bool Sampler::seekPlayback(double seconds)
+{
+	std::lock_guard<std::mutex> Lock(m_mutex);
+
+	const state_e state = m_state;
+	if (!m_inputFile || (state != ePLAYING && state != ePAUSED && state != ePLAYING_PREVIEW))
+		return false;
+
+	const int64_t durationSamples = m_durationSamples;
+	if (durationSamples <= 0)
+		return false;
+
+	// Don't seek right to the very end, there would be nothing left to hear
+	const double maxSeconds = std::max(0.0, (double)durationSamples / (double)sampleRate - 0.05);
+	seconds = std::min(std::max(seconds, 0.0), maxSeconds);
+
+	// Stop the producer thread while we seek and throw away the samples of the old position, otherwise it might
+	// push samples of the old position into the buffers after we cleared them (or read while we are seeking)
+	bool success = false;
+	m_sampleProducerThread.runExclusive(
+		[&]()
+		{
+			if (m_inputFile->seek(seconds) != 0)
+				return;
+
+			SampleBuffer::Lock sblc(m_sbCapture.getMutex());
+			SampleBuffer::Lock sblp(m_sbPlayback.getMutex());
+			m_sbCapture.consume(nullptr, m_sbCapture.avail());
+			m_sbPlayback.consume(nullptr, m_sbPlayback.avail());
+			success = true;
+		}
+	);
+
+	if (success)
+		m_positionSamples = (int64_t)(seconds * (double)sampleRate + 0.5);
+
+	return success;
 }
 
 

@@ -96,8 +96,8 @@ class InputFileFFmpeg : public InputFile
 	std::atomic<bool> m_done;
 	std::mutex m_mutex;
 	int64_t m_decodedSamples;
-	int64_t m_convertedSamples;
-	int64_t m_maxConvertedSamples;
+	int64_t m_positionSamples; // Absolute position (in output samples) of the next sample that will be produced
+	int64_t m_endPositionSamples; // Absolute position at which playback ends, 0 = play until end of file
 	int64_t m_nextSeekTimestamp;
 	int64_t m_skipSamples;
 };
@@ -127,8 +127,8 @@ void InputFileFFmpeg::reset()
 	m_opened = false;
 	m_done = false;
 	m_decodedSamples = 0;
-	m_convertedSamples = 0;
-	m_maxConvertedSamples = 0;
+	m_positionSamples = 0;
+	m_endPositionSamples = 0;
 	m_nextSeekTimestamp = 0;
 	m_skipSamples = 0;
 }
@@ -234,7 +234,7 @@ bool InputFileFFmpeg::openInternal(const char* filename, double startPosSeconds,
 		seekNoLock(startPosSeconds);
 
 	if (playTimeSeconds > 0.0)
-		m_maxConvertedSamples = uint64_t(playTimeSeconds * (double)m_outputSamplerate + 0.5);
+		m_endPositionSamples = m_positionSamples + int64_t(playTimeSeconds * (double)m_outputSamplerate + 0.5);
 
 	return true;
 }
@@ -262,12 +262,27 @@ int InputFileFFmpeg::open(const char* filename, double startPosSeconds /*= 0.0*/
 
 int InputFileFFmpeg::seekNoLock(double seconds)
 {
+	if (seconds < 0.0)
+		seconds = 0.0;
+
 	AVRational time_base = m_fmtCtx->streams[m_streamIndex]->time_base;
 	int64_t ts = (int64_t)(seconds / av_q2d(time_base));
 	if (checkFFmpegErr(avformat_seek_file(m_fmtCtx, m_streamIndex, INT64_MIN, ts, ts, 0), "Seeking failed") < 0)
 		return -1;
 	avcodec_flush_buffers(m_codecCtx);
+
+	// Throw away whatever the resampler may still hold from before the seek
+	if (m_swrCtx)
+	{
+		swr_close(m_swrCtx);
+		if (checkFFmpegErr(swr_init(m_swrCtx), "Cannot re-initialize resample context after seek") < 0)
+			return -1;
+	}
+
 	m_nextSeekTimestamp = ts;
+	m_skipSamples = 0;
+	m_done = false; // We might have been at the end of the file already
+	m_positionSamples = (int64_t)(seconds * (double)m_outputSamplerate + 0.5);
 	return 0;
 }
 
@@ -326,16 +341,20 @@ int InputFileFFmpeg::handleDecoded(AVFrame* frame, SampleProducer* sb)
 			return res;
 		int64_t outSamples = std::max(int64_t(0), res - m_skipSamples);
 		int64_t skippedSamples = res - outSamples;
-		if (m_maxConvertedSamples > 0 && outSamples > (m_maxConvertedSamples - m_convertedSamples))
+		if (m_endPositionSamples > 0)
 		{
-			outSamples = m_maxConvertedSamples - m_convertedSamples;
-			m_done = true;
+			const int64_t samplesLeft = std::max(int64_t(0), m_endPositionSamples - m_positionSamples);
+			if (outSamples >= samplesLeft)
+			{
+				outSamples = samplesLeft;
+				m_done = true;
+			}
 		}
 		if (outSamples > 0)
 			sb->produce(((int16_t*)m_outBuf) + (skippedSamples * m_outputChannels), outSamples);
 
 		m_skipSamples -= skippedSamples;
-		m_convertedSamples += outSamples;
+		m_positionSamples += outSamples;
 		generatedSamples += outSamples;
 		frame = nullptr; // Only use the frame for the first conversion, then pass NULL to flush the resampler
 	} while (
@@ -480,14 +499,20 @@ int InputFileFFmpeg::closeNoLock()
 }
 
 
+// Returns the estimated length of the whole file in output samples, or 0 if the length is unknown
 int64_t InputFileFFmpeg::outputSamplesEstimation() const
 {
+	if (!m_fmtCtx || m_streamIndex < 0 || (unsigned)m_streamIndex >= m_fmtCtx->nb_streams)
+		return 0;
+
 	AVStream* stream = m_fmtCtx->streams[m_streamIndex];
-	if (stream->duration > 0)
+	if (stream->duration > 0 && stream->time_base.den > 0)
 		return stream->duration * (int64_t)stream->time_base.num * (int64_t)m_outputSamplerate /
 			   (int64_t)stream->time_base.den;
-	else
+	else if (m_fmtCtx->duration > 0)
 		return m_fmtCtx->duration * m_outputSamplerate / AV_TIME_BASE;
+
+	return 0;
 }
 
 

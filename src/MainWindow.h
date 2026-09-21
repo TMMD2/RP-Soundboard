@@ -19,6 +19,8 @@
 #include <QList>
 #include <QUrl>
 #include <QRadioButton>
+#include <QSlider>
+#include <QLabel>
 
 
 #include "ui_MainWindow.h"
@@ -86,6 +88,11 @@ class MainWindow : public QWidget
 	void onVolumeSliderContextMenuLocal(const QPoint& point);
 	void onVolumeSliderContextMenuRemote(const QPoint& point);
 
+	void onSeekTimer();
+	void onSeekSliderMoved(int value);
+	void onSeekSliderReleased();
+	void onSeekActionTriggered(int action);
+
 	void onSetConfig();
 	void onConfigHotkey();
 
@@ -113,6 +120,11 @@ class MainWindow : public QWidget
 	void openButtonColorDialog(size_t buttonId);
 	QString unescapeCustomText(const QString& text);
 	void applyTheme(ThemeMode mode);
+	void createSeekBar();
+	void updateSeekBar(bool force);
+	void resetSeekBar();
+	void seekToSliderPosition();
+	static QString formatPlaybackTime(double seconds);
 
 	class ModelObserver : public ConfigModel::Observer
 	{
@@ -141,6 +153,12 @@ class MainWindow : public QWidget
 	ExpandableSection* settingsSection;
 	ExpandableSection* configsSection;
 	QTimer* playingIconTimer;
+	QTimer* m_seekTimer;
+	QWidget* m_seekWidget;
+	QSlider* m_seekSlider;
+	QLabel* m_seekPositionLabel;
+	QLabel* m_seekDurationLabel;
+	qint64 m_seekDurationMs;
 	int playingIconIndex;
 	QIcon m_pauseIcon;
 	QIcon m_playIcon;

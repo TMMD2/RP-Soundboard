@@ -57,6 +57,16 @@ class Sampler : public QObject
 		return m_state;
 	}
 
+	// Sample rate of everything that runs through the sampler
+	static constexpr int sampleRate = 48000;
+
+	// Seeking. All positions/durations are in seconds and refer to the position inside the sound file.
+	// Position and duration getters are cheap and can be called from any thread.
+	bool seekPlayback(double seconds);
+	double getPlaybackPosition() const;
+	double getPlaybackDuration() const; // <= 0 if the length of the file is unknown
+	bool canSeek() const;
+
   signals:
 	void onStartPlaying(bool preview, QString filename);
 	void onStopPlaying();
@@ -94,4 +104,6 @@ class Sampler : public QObject
 	std::atomic<state_e> m_state;
 	bool m_localPlayback;
 	bool m_muteMyself;
+	std::atomic<int64_t> m_positionSamples{0}; // Position of the sound file that has been played so far
+	std::atomic<int64_t> m_durationSamples{0}; // Length of the whole sound file, 0 if unknown
 };

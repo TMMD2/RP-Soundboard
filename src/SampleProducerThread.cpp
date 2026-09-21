@@ -57,6 +57,13 @@ void SampleProducerThread::setSource(SampleSource* source)
 	m_mutex.unlock();
 }
 
+
+void SampleProducerThread::runExclusive(const std::function<void()>& func)
+{
+	Lock lock(m_mutex);
+	func();
+}
+
 #define MIN_BUFFER_SAMPLES (48000 / 2)
 void SampleProducerThread::run()
 {

@@ -18,6 +18,14 @@
 #include <QPixmap>
 #include <QPainter>
 #include <QPainterPath>
+#include <QSlider>
+#include <QLabel>
+#include <QHBoxLayout>
+#include <QMouseEvent>
+#include <QStyle>
+#include <QStyleOptionSlider>
+#include <algorithm>
+#include <climits>
 #include <cmath>
 
 #include "MainWindow.h"
@@ -44,6 +52,37 @@ enum button_choices_e
 	BC_SET_HOTKEY,
 	BC_SET_COLOR,
 	BC_DELETE,
+};
+
+
+/**
+ * Slider that jumps straight to the position that was clicked, instead of moving one page step towards it.
+ * Dragging the handle still works as usual afterwards.
+ */
+class SeekSlider : public QSlider
+{
+  public:
+	using QSlider::QSlider;
+
+  protected:
+	void mousePressEvent(QMouseEvent* evt) override
+	{
+		if (evt->button() == Qt::LeftButton && maximum() > minimum())
+		{
+			QStyleOptionSlider opt;
+			initStyleOption(&opt);
+			const QRect groove = style()->subControlRect(QStyle::CC_Slider, &opt, QStyle::SC_SliderGroove, this);
+			const QRect handle = style()->subControlRect(QStyle::CC_Slider, &opt, QStyle::SC_SliderHandle, this);
+			if (!handle.contains(evt->pos()))
+			{
+				const int span = std::max(1, groove.width() - handle.width());
+				const int pos = evt->pos().x() - groove.x() - handle.width() / 2;
+				// Move the handle under the mouse cursor, the default handling below then starts dragging it
+				setValue(QStyle::sliderValueFromPosition(minimum(), maximum(), pos, span, opt.upsideDown));
+			}
+		}
+		QSlider::mousePressEvent(evt);
+	}
 };
 
 
@@ -156,6 +195,8 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 	m_themeButton->setToolTip("Toggle dark/light mode");
 	connect(m_themeButton, &QPushButton::clicked, this, &MainWindow::onThemeButtonClicked);
 	ui->mainControlLineLayout->addWidget(m_themeButton);
+
+	createSeekBar();
 
 	settingsSection = new ExpandableSection("Settings", 200, this);
 	settingsSection->setContentLayout(*ui->settingsWidget->layout());
@@ -670,6 +711,9 @@ void MainWindow::onStartPlayingSound(bool preview, QString filename)
 	ui->b_stop->setEnabled(true);
 	ui->b_pause->setEnabled(true);
 	ui->b_pause->setIcon(m_pauseIcon);
+
+	m_seekTimer->start();
+	updateSeekBar(true);
 }
 
 
@@ -679,6 +723,7 @@ void MainWindow::onStopPlayingSound()
 	ui->playingLabel->setText("");
 	ui->playingIconLabel->hide();
 	ui->b_pause->setIcon(m_pauseIcon);
+	resetSeekBar();
 }
 
 
@@ -700,6 +745,139 @@ void MainWindow::onPlayingIconTimer()
 {
 	setPlayingLabelIcon(playingIconIndex);
 	++playingIconIndex %= 4;
+}
+
+
+void MainWindow::createSeekBar()
+{
+	m_seekDurationMs = 0;
+
+	m_seekWidget = new QWidget(this);
+	QHBoxLayout* seekLayout = new QHBoxLayout(m_seekWidget);
+	seekLayout->setContentsMargins(9, 0, 9, 3);
+	seekLayout->setSpacing(6);
+
+	m_seekPositionLabel = new QLabel(formatPlaybackTime(0.0), m_seekWidget);
+	m_seekPositionLabel->setMinimumWidth(50);
+	m_seekPositionLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+
+	m_seekSlider = new SeekSlider(Qt::Horizontal, m_seekWidget);
+	m_seekSlider->setRange(0, 0);
+	m_seekSlider->setSingleStep(1000); // Arrow keys: 1 second
+	m_seekSlider->setPageStep(10000); // Page up/down: 10 seconds
+	m_seekSlider->setEnabled(false);
+	m_seekSlider->setToolTip("Click or drag to jump to any position of the playing sound");
+
+	m_seekDurationLabel = new QLabel(formatPlaybackTime(0.0), m_seekWidget);
+	m_seekDurationLabel->setMinimumWidth(50);
+	m_seekDurationLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+	seekLayout->addWidget(m_seekPositionLabel);
+	seekLayout->addWidget(m_seekSlider, 1);
+	seekLayout->addWidget(m_seekDurationLabel);
+
+	// Directly below the play/pause/stop line, so above the volume sliders
+	ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->indexOf(ui->mainControlLine) + 1, m_seekWidget);
+
+	m_seekTimer = new QTimer(this);
+	m_seekTimer->setInterval(100);
+	connect(m_seekTimer, &QTimer::timeout, this, &MainWindow::onSeekTimer);
+
+	// The handle is not seeking while it is dragged around, only when it is let go
+	connect(m_seekSlider, &QSlider::sliderMoved, this, &MainWindow::onSeekSliderMoved);
+	connect(m_seekSlider, &QSlider::sliderReleased, this, &MainWindow::onSeekSliderReleased);
+	// Keyboard and mouse wheel
+	connect(m_seekSlider, &QSlider::actionTriggered, this, &MainWindow::onSeekActionTriggered);
+}
+
+
+QString MainWindow::formatPlaybackTime(double seconds)
+{
+	const int total = std::max(0, (int)seconds);
+	const int h = total / 3600;
+	const int m = (total / 60) % 60;
+	const int s = total % 60;
+	if (h > 0)
+		return QString("%1:%2:%3").arg(h).arg(m, 2, 10, QChar('0')).arg(s, 2, 10, QChar('0'));
+	return QString("%1:%2").arg(m).arg(s, 2, 10, QChar('0'));
+}
+
+
+void MainWindow::resetSeekBar()
+{
+	m_seekTimer->stop();
+	m_seekDurationMs = 0;
+	m_seekSlider->setEnabled(false);
+	m_seekSlider->setRange(0, 0);
+	m_seekSlider->setValue(0);
+	m_seekPositionLabel->setText(formatPlaybackTime(0.0));
+	m_seekDurationLabel->setText(formatPlaybackTime(0.0));
+}
+
+
+void MainWindow::updateSeekBar(bool force)
+{
+	Sampler* sampler = sb_getSampler();
+	if (!sampler || !sampler->canSeek())
+	{
+		resetSeekBar();
+		return;
+	}
+
+	const qint64 durationMs = (qint64)(sampler->getPlaybackDuration() * 1000.0 + 0.5);
+	if (force || durationMs != m_seekDurationMs)
+	{
+		m_seekDurationMs = durationMs;
+		m_seekSlider->setRange(0, (int)std::min<qint64>(durationMs, INT_MAX));
+		m_seekDurationLabel->setText(formatPlaybackTime((double)durationMs / 1000.0));
+	}
+	m_seekSlider->setEnabled(true);
+
+	// Don't fight the user while the handle is dragged around
+	if (!m_seekSlider->isSliderDown())
+	{
+		const double position = sampler->getPlaybackPosition();
+		m_seekSlider->setValue((int)std::min<qint64>((qint64)(position * 1000.0 + 0.5), INT_MAX));
+		m_seekPositionLabel->setText(formatPlaybackTime(position));
+	}
+}
+
+
+void MainWindow::seekToSliderPosition()
+{
+	Sampler* sampler = sb_getSampler();
+	if (sampler)
+		sampler->seekPlayback((double)m_seekSlider->sliderPosition() / 1000.0);
+
+	// Show where we really ended up
+	updateSeekBar(false);
+}
+
+
+void MainWindow::onSeekTimer()
+{
+	updateSeekBar(false);
+}
+
+
+void MainWindow::onSeekSliderMoved(int value)
+{
+	m_seekPositionLabel->setText(formatPlaybackTime((double)value / 1000.0));
+}
+
+
+void MainWindow::onSeekSliderReleased()
+{
+	seekToSliderPosition();
+}
+
+
+void MainWindow::onSeekActionTriggered(int action)
+{
+	// While dragging we seek on release, everything else (keys, mouse wheel) seeks right away
+	if (action == QAbstractSlider::SliderNoAction || m_seekSlider->isSliderDown())
+		return;
+	seekToSliderPosition();
 }
 
 

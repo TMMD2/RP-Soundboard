@@ -11,6 +11,7 @@
 
 #include <thread>
 #include <vector>
+#include <functional>
 
 #include "SampleProducer.h"
 
@@ -35,6 +36,10 @@ class SampleProducerThread : public SampleProducer
 	void stop(bool wait = true);
 	bool isRunning();
 	void setSource(SampleSource* source);
+
+	// Runs func while the producer thread is guaranteed to be idle, i.e. it is not reading from the source or
+	// writing into any of the buffers. Used to seek the source and flush the buffers without racing the thread.
+	void runExclusive(const std::function<void()>& func);
 
   private:
 	void run();
