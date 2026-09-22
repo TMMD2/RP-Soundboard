@@ -751,12 +751,12 @@ void MainWindow::onPlayingIconTimer()
 
 void MainWindow::createLogo()
 {
-	const int logoHeight = 56; // in device independent pixels
+	// Small icon + text, squeezed into the control line between the stop/pause buttons and the rest,
+	// so it doesn't take up space that would otherwise go to the sound button grid
+	const int logoHeight = 22; // in device independent pixels
 
 	m_logoLabel = new QLabel(this);
-	m_logoLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-	m_logoLabel->setAlignment(Qt::AlignCenter);
-	m_logoLabel->setContentsMargins(0, 4, 0, 2);
+	m_logoLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
 	QPixmap logo(":/icon/img/vc_logo.png");
 	if (!logo.isNull())
@@ -766,12 +766,23 @@ void MainWindow::createLogo()
 		QPixmap scaled = logo.scaledToHeight((int)(logoHeight * dpr + 0.5), Qt::SmoothTransformation);
 		scaled.setDevicePixelRatio(dpr);
 		m_logoLabel->setPixmap(scaled);
+		m_logoLabel->setFixedSize(scaled.size() / dpr);
 	}
 	else
 		m_logoLabel->hide();
 
-	// Very top of the window, above the sound buttons
-	ui->verticalLayout_2->insertWidget(0, m_logoLabel);
+	QLabel* copyrightLabel = new QLabel("CopyRighted By ViceCity 2026", this);
+	copyrightLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	QFont f = copyrightLabel->font();
+	f.setBold(true);
+	f.setPointSize(std::max(7, f.pointSize() - 1));
+	copyrightLabel->setFont(f);
+
+	// Right after the stop/pause button pair, before the playing-sound label
+	int insertPos = ui->mainControlLineLayout->indexOf(ui->horizontalLayout_4) + 1;
+	ui->mainControlLineLayout->insertWidget(insertPos, m_logoLabel);
+	ui->mainControlLineLayout->insertWidget(insertPos + 1, copyrightLabel);
+	ui->mainControlLineLayout->insertSpacing(insertPos + 2, 8);
 }
 
 
