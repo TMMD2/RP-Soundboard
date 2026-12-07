@@ -72,6 +72,16 @@ void ModelObserver_Prog::notify(ConfigModel& model, ConfigModel::notifications_e
 		break;
 	case ConfigModel::NOTIFY_SET_MUTE_MYSELF_DURING_PB:
 		sampler->setMuteMyself(model.getMuteMyselfDuringPb());
+		break;
+	case ConfigModel::NOTIFY_SET_FADE_SECONDS:
+		sampler->setFadeSeconds(model.getFadeSeconds());
+		break;
+	case ConfigModel::NOTIFY_SET_MUTE_OTHERS:
+		sampler->setMuteOthers(model.getMuteOthers());
+		break;
+	case ConfigModel::NOTIFY_SET_REPLAY_COUNT:
+		sampler->setReplayCount(model.getReplayCount());
+		break;
 	default:
 		break;
 	}
@@ -221,6 +231,13 @@ void sb_stopPlayback()
 }
 
 
+/** Like sb_stopPlayback, but fades the sound out first if a fade time is configured */
+void sb_stopPlaybackFaded()
+{
+	sampler->stopPlaybackFaded();
+}
+
+
 void sb_pauseButtonPressed()
 {
 	if (sampler->getState() == Sampler::ePLAYING)
@@ -334,7 +351,7 @@ void sb_onHotkeyPressed(const char* keyword)
 	}
 	else if (strcmp(keyword, HOTKEY_STOP_ALL) == 0)
 	{
-		sb_stopPlayback();
+		sb_stopPlaybackFaded();
 	}
 	else if (strcmp(keyword, HOTKEY_PAUSE_ALL) == 0)
 	{

@@ -1,0 +1,1242 @@
+diff --git a/src/ConfigModel.cpp b/src/ConfigModel.cpp
+index 226d8bb..a566ac9 100644
+--- a/src/ConfigModel.cpp
++++ b/src/ConfigModel.cpp
+@@ -10,6 +10,7 @@
+ #include "common.h"
+ 
+ #include <QSettings>
++#include <algorithm>
+ 
+ #include "ConfigModel.h"
+ #include "Theme.h"
+@@ -26,6 +27,10 @@ ConfigModel::ConfigModel()
+ 	m_volumeRemote = 80;
+ 	m_playbackLocal = true;
+ 	m_muteMyselfDuringPb = false;
++	m_fadeSeconds = 0;
++	m_muteOthers = false;
++	m_replayCount = 0;
++	m_shuffle = false;
+ 	m_windowWidth = 600;
+ 	m_windowHeight = 240;
+ 
+@@ -69,6 +74,10 @@ void ConfigModel::readConfig(const QString& file)
+ 	m_volumeRemote = settings.value("volumeRemote", volume_old).toInt();
+ 	m_playbackLocal = settings.value("playback_local", true).toBool();
+ 	m_muteMyselfDuringPb = settings.value("mute_myself_during_pb", false).toBool();
++	m_fadeSeconds = std::min(60, std::max(0, settings.value("fade_seconds", 0).toInt()));
++	m_muteOthers = settings.value("mute_others", false).toBool();
++	m_replayCount = std::min(99, std::max(0, settings.value("replay_count", 0).toInt()));
++	m_shuffle = settings.value("shuffle", false).toBool();
+ 	m_windowWidth = settings.value("window_width", 600).toInt();
+ 	m_windowHeight = settings.value("window_height", 240).toInt();
+ 	m_bubbleButtonsBuild = settings.value("bubble_buttons_build", 0).toInt();
+@@ -97,6 +106,10 @@ void ConfigModel::writeConfig(const QString& file)
+ 	settings.setValue("volumeRemote", m_volumeRemote);
+ 	settings.setValue("playback_local", m_playbackLocal);
+ 	settings.setValue("mute_myself_during_pb", m_muteMyselfDuringPb);
++	settings.setValue("fade_seconds", m_fadeSeconds);
++	settings.setValue("mute_others", m_muteOthers);
++	settings.setValue("replay_count", m_replayCount);
++	settings.setValue("shuffle", m_shuffle);
+ 	settings.setValue("window_width", m_windowWidth);
+ 	settings.setValue("window_height", m_windowHeight);
+ 	settings.setValue("bubble_buttons_build", m_bubbleButtonsBuild);
+@@ -265,6 +278,38 @@ void ConfigModel::setMuteMyselfDuringPb(bool val)
+ }
+ 
+ 
++void ConfigModel::setFadeSeconds(int seconds)
++{
++	m_fadeSeconds = std::min(60, std::max(0, seconds));
++	writeConfig();
++	notify(NOTIFY_SET_FADE_SECONDS, m_fadeSeconds);
++}
++
++
++void ConfigModel::setMuteOthers(bool val)
++{
++	m_muteOthers = val;
++	writeConfig();
++	notify(NOTIFY_SET_MUTE_OTHERS, val ? 1 : 0);
++}
++
++
++void ConfigModel::setReplayCount(int count)
++{
++	m_replayCount = std::min(99, std::max(0, count));
++	writeConfig();
++	notify(NOTIFY_SET_REPLAY_COUNT, m_replayCount);
++}
++
++
++void ConfigModel::setShuffle(bool val)
++{
++	m_shuffle = val;
++	writeConfig();
++	notify(NOTIFY_SET_SHUFFLE, val ? 1 : 0);
++}
++
++
+ void ConfigModel::getWindowSize(int* width, int* height) const
+ {
+ 	if (width)
+@@ -376,6 +421,10 @@ void ConfigModel::notifyAllEvents()
+ 	notify(NOTIFY_SET_VOLUME_REMOTE, m_volumeRemote);
+ 	notify(NOTIFY_SET_PLAYBACK_LOCAL, m_playbackLocal);
+ 	notify(NOTIFY_SET_MUTE_MYSELF_DURING_PB, m_muteMyselfDuringPb);
++	notify(NOTIFY_SET_FADE_SECONDS, m_fadeSeconds);
++	notify(NOTIFY_SET_MUTE_OTHERS, m_muteOthers);
++	notify(NOTIFY_SET_REPLAY_COUNT, m_replayCount);
++	notify(NOTIFY_SET_SHUFFLE, m_shuffle);
+ 	notify(NOTIFY_SET_WINDOW_SIZE, 0);
+ 	notify(NOTIFY_SET_BUBBLE_BUTTONS_BUILD, m_bubbleButtonsBuild);
+ 	notify(NOTIFY_SET_BUBBLE_STOP_BUILD, m_bubbleStopBuild);
+diff --git a/src/ConfigModel.h b/src/ConfigModel.h
+index 1dc9409..10f6428 100644
+--- a/src/ConfigModel.h
++++ b/src/ConfigModel.h
+@@ -38,6 +38,10 @@ class ConfigModel
+ 		NOTIFY_SET_HOTKEYS_ENABLED,
+ 		NOTIFY_SET_NEXT_UPDATE_CHECK,
+ 		NOTIFY_SET_THEME_MODE,
++		NOTIFY_SET_FADE_SECONDS,
++		NOTIFY_SET_MUTE_OTHERS,
++		NOTIFY_SET_REPLAY_COUNT,
++		NOTIFY_SET_SHUFFLE,
+ 	};
+ 
+ 	class Observer
+@@ -94,6 +98,30 @@ class ConfigModel
+ 	}
+ 	void setPlaybackLocal(bool val);
+ 
++	inline int getFadeSeconds() const
++	{
++		return m_fadeSeconds;
++	}
++	void setFadeSeconds(int seconds);
++
++	inline bool getMuteOthers() const
++	{
++		return m_muteOthers;
++	}
++	void setMuteOthers(bool val);
++
++	inline int getReplayCount() const
++	{
++		return m_replayCount;
++	}
++	void setReplayCount(int count);
++
++	inline bool getShuffle() const
++	{
++		return m_shuffle;
++	}
++	void setShuffle(bool val);
++
+ 	inline bool getMuteMyselfDuringPb() const
+ 	{
+ 		return m_muteMyselfDuringPb;
+@@ -180,6 +208,10 @@ class ConfigModel
+ 	int m_volumeRemote;
+ 	bool m_playbackLocal;
+ 	bool m_muteMyselfDuringPb;
++	int m_fadeSeconds;
++	bool m_muteOthers;
++	int m_replayCount;
++	bool m_shuffle;
+ 	int m_windowWidth;
+ 	int m_windowHeight;
+ 
+diff --git a/src/ExpandableSection.cpp b/src/ExpandableSection.cpp
+index 721f641..e526a06 100644
+--- a/src/ExpandableSection.cpp
++++ b/src/ExpandableSection.cpp
+@@ -64,6 +64,12 @@ void ExpandableSection::setContentLayout(QLayout& contentLayout)
+ }
+ 
+ 
++void ExpandableSection::setTitle(const QString& title)
++{
++	toggleButton.setText(title);
++}
++
++
+ void ExpandableSection::setExpanded(bool expanded)
+ {
+ 	toggleButton.blockSignals(true);
+diff --git a/src/ExpandableSection.h b/src/ExpandableSection.h
+index a829002..de5da9c 100644
+--- a/src/ExpandableSection.h
++++ b/src/ExpandableSection.h
+@@ -12,6 +12,7 @@ class ExpandableSection : public QWidget
+   public:
+ 	explicit ExpandableSection(const QString& title = "", int animationDuration = 300, QWidget* parent = 0);
+ 	void setContentLayout(QLayout& contentLayout);
++	void setTitle(const QString& title);
+ 
+   public slots:
+ 	void setExpanded(bool expanded);
+diff --git a/src/MainWindow.cpp b/src/MainWindow.cpp
+index 53d4ef3..a147826 100644
+--- a/src/MainWindow.cpp
++++ b/src/MainWindow.cpp
+@@ -24,6 +24,9 @@
+ #include <QMouseEvent>
+ #include <QStyle>
+ #include <QStyleOptionSlider>
++#include <QCollator>
++#include <QMenu>
++#include <QListWidgetItem>
+ #include <algorithm>
+ #include <climits>
+ #include <cmath>
+@@ -45,12 +48,15 @@
+ #include "Windows.h"
+ #endif
+ 
++Q_DECLARE_METATYPE(SoundInfo)
++
+ enum button_choices_e
+ {
+ 	BC_CHOOSE = 0,
+ 	BC_ADVANCED,
+ 	BC_SET_HOTKEY,
+ 	BC_SET_COLOR,
++	BC_QUEUE,
+ 	BC_DELETE,
+ };
+ 
+@@ -196,8 +202,13 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
+ 	connect(m_themeButton, &QPushButton::clicked, this, &MainWindow::onThemeButtonClicked);
+ 	ui->mainControlLineLayout->addWidget(m_themeButton);
+ 
++	m_rng.seed(std::random_device{}());
++	qRegisterMetaType<SoundInfo>("SoundInfo");
++
+ 	createSeekBar();
+ 	createLogo();
++	createExtrasRow();
++	createQueueSection();
+ 
+ 	settingsSection = new ExpandableSection("Settings", 200, this);
+ 	settingsSection->setContentLayout(*ui->settingsWidget->layout());
+@@ -223,6 +234,10 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
+ 	actSetColor->setData((int)BC_SET_COLOR);
+ 	m_buttonContextMenu.addAction(actSetColor);
+ 
++	QAction* actQueue = new QAction("Add to Queue", this);
++	actQueue->setData((int)BC_QUEUE);
++	m_buttonContextMenu.addAction(actQueue);
++
+ 	QAction* actDeleteButton = new QAction("Danger: Reset Button", this);
+ 	actDeleteButton->setData((int)BC_DELETE);
+ 	m_buttonContextMenu.addAction(actDeleteButton);
+@@ -286,6 +301,7 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
+ 		Qt::QueuedConnection
+ 	);
+ 	connect(sampler, SIGNAL(onStopPlaying()), this, SLOT(onStopPlayingSound()), Qt::QueuedConnection);
++	connect(sampler, &Sampler::onSoundFinished, this, &MainWindow::onSoundFinished, Qt::QueuedConnection);
+ 	connect(
+ 		sampler, SIGNAL(onPausePlaying()), this, SLOT(onPausePlayingSound())
+ 	); // No queued connection since signal is emitted from GUI Thread
+@@ -385,7 +401,8 @@ void MainWindow::onClickedPlay()
+ 
+ void MainWindow::onClickedStop()
+ {
+-	sb_stopPlayback();
++	// Fades out first if a fade time is set
++	sb_stopPlaybackFaded();
+ }
+ 
+ 
+@@ -559,6 +576,9 @@ void MainWindow::showButtonContextMenu(const QPoint& point)
+ 			case BC_SET_COLOR:
+ 				openButtonColorDialog(buttonId);
+ 				break;
++			case BC_QUEUE:
++				addToQueue(buttonId);
++				break;
+ 			case BC_DELETE:
+ 				deleteButton(buttonId);
+ 				break;
+@@ -829,6 +849,441 @@ void MainWindow::createSeekBar()
+ }
+ 
+ 
++
++static QString symbol(ushort codepoint)
++{
++	return QString(QChar(codepoint));
++}
++
++
++void MainWindow::createExtrasRow()
++{
++	// One slim row under the seek bar, so the new features don't take much space.
++	m_extrasWidget = new QWidget(this);
++	m_extrasWidget->setStyleSheet(
++		"QToolButton#vcPill { padding: 1px 10px; border: 1px solid rgba(128,128,128,130); border-radius: 9px; }"
++		"QToolButton#vcPill:hover { border-color: #ff4ec7; }"
++		"QToolButton#vcPill:checked { color: white; border: 1px solid #ff4ec7;"
++		" background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8b3dff, stop:1 #ff4ec7); }"
++	);
++
++	QHBoxLayout* row = new QHBoxLayout(m_extrasWidget);
++	row->setContentsMargins(9, 0, 9, 3);
++	row->setSpacing(6);
++
++	m_shuffleButton = new QToolButton(m_extrasWidget);
++	m_shuffleButton->setObjectName("vcPill");
++	m_shuffleButton->setText("Shuffle");
++	m_shuffleButton->setCheckable(true);
++	m_shuffleButton->setCursor(Qt::PointingHandCursor);
++	m_shuffleButton->setToolTip("Plays the sounds of this configuration in random order, one after another");
++
++	QLabel* replayLabel = new QLabel("Replay", m_extrasWidget);
++	m_replaySpin = new QSpinBox(m_extrasWidget);
++	m_replaySpin->setRange(0, 99);
++	m_replaySpin->setPrefix(symbol(0x00D7) + " ");
++	m_replaySpin->setSpecialValueText("off");
++	m_replaySpin->setFixedWidth(60);
++	m_replaySpin->setToolTip("How many extra times every sound is repeated (0 = play once)");
++
++	QLabel* fadeLabel = new QLabel("Fade", m_extrasWidget);
++	m_fadeSpin = new QSpinBox(m_extrasWidget);
++	m_fadeSpin->setRange(0, 60);
++	m_fadeSpin->setSuffix(" s");
++	m_fadeSpin->setSpecialValueText("off");
++	m_fadeSpin->setFixedWidth(60);
++	m_fadeSpin->setToolTip("Fade in at the start, fade out at the end and when you press Stop (seconds)");
++
++	m_muteOthersCheck = new QCheckBox("Mute for others", m_extrasWidget);
++	m_muteOthersCheck->setToolTip("Only you hear the sound, nobody else on the server");
++
++	m_nextButton = new QToolButton(m_extrasWidget);
++	m_nextButton->setObjectName("vcPill");
++	m_nextButton->setText("Next " + symbol(0x00BB));
++	m_nextButton->setCursor(Qt::PointingHandCursor);
++	m_nextButton->setToolTip("Skip to the next sound of the queue (or a random one when shuffle is on)");
++
++	row->addWidget(m_shuffleButton);
++	row->addSpacing(4);
++	row->addWidget(replayLabel);
++	row->addWidget(m_replaySpin);
++	row->addSpacing(4);
++	row->addWidget(fadeLabel);
++	row->addWidget(m_fadeSpin);
++	row->addSpacing(4);
++	row->addWidget(m_muteOthersCheck);
++	row->addStretch(1);
++	row->addWidget(m_nextButton);
++
++	ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->indexOf(m_seekWidget) + 1, m_extrasWidget);
++
++	connect(m_shuffleButton, &QToolButton::toggled, this, &MainWindow::onShuffleToggled);
++	connect(m_replaySpin, QOverload<int>::of(&QSpinBox::valueChanged), this, &MainWindow::onReplayChanged);
++	connect(m_fadeSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, &MainWindow::onFadeChanged);
++	connect(m_muteOthersCheck, &QCheckBox::toggled, this, &MainWindow::onMuteOthersToggled);
++	connect(m_nextButton, &QToolButton::clicked, this, &MainWindow::onClickedNext);
++}
++
++
++void MainWindow::createQueueSection()
++{
++	// Collapsed by default: right click a sound button -> "Add to Queue"
++	m_queueList = new QListWidget(this);
++	m_queueList->setDragDropMode(QAbstractItemView::InternalMove);
++	m_queueList->setDefaultDropAction(Qt::MoveAction);
++	m_queueList->setSelectionMode(QAbstractItemView::SingleSelection);
++	m_queueList->setAlternatingRowColors(true);
++	m_queueList->setFixedHeight(92);
++	m_queueList->setContextMenuPolicy(Qt::CustomContextMenu);
++	m_queueList->setToolTip(
++		"Top = plays first. Drag to change the priority, double-click to play now, right click for more."
++	);
++
++	auto makeButton = [this](const QString& text, const QString& tip)
++	{
++		QToolButton* b = new QToolButton(this);
++		b->setText(text);
++		b->setToolTip(tip);
++		b->setAutoRaise(true);
++		b->setCursor(Qt::PointingHandCursor);
++		return b;
++	};
++
++	QToolButton* up = makeButton(symbol(0x25B2), "Move up (play earlier)");
++	QToolButton* down = makeButton(symbol(0x25BC), "Move down (play later)");
++	QToolButton* remove = makeButton(symbol(0x00D7), "Remove from queue");
++	QToolButton* clear = makeButton("Clear", "Remove everything from the queue");
++	QToolButton* play = makeButton("Play", "Play the first sound of the queue now");
++
++	QToolButton* sort = makeButton("Sort", "Sort the queue");
++	sort->setPopupMode(QToolButton::InstantPopup);
++	QMenu* sortMenu = new QMenu(sort);
++	sortMenu->addAction("Name A - Z", this, [this]() { sortQueue(0); });
++	sortMenu->addAction("Name Z - A", this, [this]() { sortQueue(1); });
++	sortMenu->addAction("Reverse order", this, [this]() { sortQueue(2); });
++	sortMenu->addAction("Randomize", this, [this]() { sortQueue(3); });
++	sort->setMenu(sortMenu);
++
++	QHBoxLayout* buttons = new QHBoxLayout();
++	buttons->setContentsMargins(0, 0, 0, 0);
++	buttons->setSpacing(2);
++	buttons->addWidget(up);
++	buttons->addWidget(down);
++	buttons->addWidget(remove);
++	buttons->addSpacing(6);
++	buttons->addWidget(sort);
++	buttons->addWidget(clear);
++	buttons->addStretch(1);
++	buttons->addWidget(play);
++
++	QVBoxLayout* content = new QVBoxLayout();
++	content->setContentsMargins(9, 2, 9, 4);
++	content->setSpacing(3);
++	content->addWidget(m_queueList);
++	content->addLayout(buttons);
++
++	m_queueSection = new ExpandableSection("Queue (0)", 200, this);
++	m_queueSection->setContentLayout(*content);
++	ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->indexOf(m_extrasWidget) + 1, m_queueSection);
++
++	connect(up, &QToolButton::clicked, this, [this]() { onQueueMove(-1); });
++	connect(down, &QToolButton::clicked, this, [this]() { onQueueMove(1); });
++	connect(remove, &QToolButton::clicked, this, &MainWindow::onQueueRemove);
++	connect(clear, &QToolButton::clicked, this, &MainWindow::onQueueClear);
++	connect(play, &QToolButton::clicked, this, [this]() { playNextFromQueue(); });
++	connect(m_queueList, &QListWidget::customContextMenuRequested, this, &MainWindow::onQueueContextMenu);
++	connect(m_queueList, &QListWidget::itemDoubleClicked, this, &MainWindow::onQueueItemDoubleClicked);
++	// Dragging changes the order, nothing else to do, but the title shows the amount of sounds
++	connect(m_queueList->model(), &QAbstractItemModel::rowsMoved, this, [this]() { updateQueueTitle(); });
++}
++
++
++QString MainWindow::queueItemName(const SoundInfo& info)
++{
++	QString name;
++	if (!info.customText.isEmpty())
++		name = unescapeCustomText(info.customText).replace("\n", " ");
++	else
++		name = QFileInfo(info.filename).completeBaseName();
++	return name;
++}
++
++
++void MainWindow::updateQueueTitle()
++{
++	m_queueSection->setTitle(QString("Queue (%1)").arg(m_queueList->count()));
++}
++
++
++void MainWindow::addToQueue(size_t buttonId)
++{
++	const SoundInfo* info = m_model->getSoundInfo(buttonId);
++	if (!info || info->filename.isEmpty())
++		return;
++
++	QListWidgetItem* item = new QListWidgetItem(queueItemName(*info));
++	item->setData(Qt::UserRole, QVariant::fromValue(*info));
++	item->setToolTip(info->filename);
++	m_queueList->addItem(item);
++	updateQueueTitle();
++
++	// Show where the sound went the first time
++	if (!m_queueAutoOpened)
++	{
++		m_queueAutoOpened = true;
++		m_queueSection->setExpanded(true);
++	}
++}
++
++
++bool MainWindow::playQueueRow(int row)
++{
++	while (row >= 0 && row < m_queueList->count())
++	{
++		QListWidgetItem* item = m_queueList->takeItem(row);
++		const SoundInfo info = item->data(Qt::UserRole).value<SoundInfo>();
++		const int result = sb_playFile(info);
++		if (result == 0)
++		{
++			delete item;
++			updateQueueTitle();
++			return true;
++		}
++		if (result == 2) // Not connected: keep the sound in the queue
++		{
++			m_queueList->insertItem(row, item);
++			updateQueueTitle();
++			return false;
++		}
++		// The file could not be opened, skip it and try the one behind it
++		delete item;
++		updateQueueTitle();
++	}
++	return false;
++}
++
++
++bool MainWindow::playNextFromQueue()
++{
++	return playQueueRow(0);
++}
++
++
++bool MainWindow::playRandomSound()
++{
++	const std::vector<SoundInfo>& sounds = static_cast<const ConfigModel*>(m_model)->sounds();
++	const int cfg = m_model->getConfiguration();
++
++	// Every sound is played once before one is repeated (and never the same one twice in a row)
++	if (cfg != m_shuffleBagConfig)
++	{
++		m_shuffleBag.clear();
++		m_shuffleBagConfig = cfg;
++		m_lastShuffleIndex = -1;
++	}
++
++	for (int attempt = 0; attempt < 2; ++attempt)
++	{
++		if (m_shuffleBag.empty())
++		{
++			for (int i = 0; i < (int)sounds.size(); ++i)
++				if (!sounds[i].filename.isEmpty())
++					m_shuffleBag.push_back(i);
++			std::shuffle(m_shuffleBag.begin(), m_shuffleBag.end(), m_rng);
++			if (m_shuffleBag.size() > 1 && m_shuffleBag.back() == m_lastShuffleIndex)
++				std::swap(m_shuffleBag.front(), m_shuffleBag.back());
++		}
++
++		while (!m_shuffleBag.empty())
++		{
++			const int index = m_shuffleBag.back();
++			m_shuffleBag.pop_back();
++			if (index >= (int)sounds.size() || sounds[index].filename.isEmpty())
++				continue;
++
++			const int result = sb_playFile(sounds[index]);
++			if (result == 0)
++			{
++				m_lastShuffleIndex = index;
++				return true;
++			}
++			if (result == 2) // Not connected
++				return false;
++		}
++	}
++	return false;
++}
++
++
++void MainWindow::onSoundFinished(bool preview)
++{
++	if (preview)
++		return;
++
++	Sampler* sampler = sb_getSampler();
++	if (!sampler || sampler->getState() != Sampler::eSILENT)
++		return; // Somebody already started something else
++
++	// Order: replay the same sound -> next sound of the queue -> random sound
++	if (sampler->takeReplay() && sampler->replayCurrent())
++		return;
++
++	if (playNextFromQueue())
++		return;
++
++	if (m_model->getShuffle())
++		playRandomSound();
++}
++
++
++void MainWindow::onClickedNext()
++{
++	Sampler* sampler = sb_getSampler();
++	if (!sampler)
++		return;
++
++	sampler->clearReplay();
++	if (playNextFromQueue())
++		return;
++	if (m_model->getShuffle() && playRandomSound())
++		return;
++	sb_stopPlayback();
++}
++
++
++void MainWindow::onShuffleToggled(bool on)
++{
++	m_model->setShuffle(on);
++	m_shuffleBag.clear();
++
++	// Switching shuffle on while nothing is playing starts the show
++	Sampler* sampler = sb_getSampler();
++	if (on && sampler && sampler->getState() == Sampler::eSILENT)
++	{
++		if (!playNextFromQueue())
++			playRandomSound();
++	}
++}
++
++
++void MainWindow::onReplayChanged(int value)
++{
++	m_model->setReplayCount(value);
++}
++
++
++void MainWindow::onFadeChanged(int value)
++{
++	m_model->setFadeSeconds(value);
++}
++
++
++void MainWindow::onMuteOthersToggled(bool on)
++{
++	m_model->setMuteOthers(on);
++}
++
++
++void MainWindow::onQueueMove(int delta)
++{
++	const int row = m_queueList->currentRow();
++	const int target = row + delta;
++	if (row < 0 || target < 0 || target >= m_queueList->count())
++		return;
++
++	QListWidgetItem* item = m_queueList->takeItem(row);
++	m_queueList->insertItem(target, item);
++	m_queueList->setCurrentRow(target);
++}
++
++
++void MainWindow::onQueueRemove()
++{
++	const int row = m_queueList->currentRow();
++	if (row < 0)
++		return;
++	delete m_queueList->takeItem(row);
++	updateQueueTitle();
++}
++
++
++void MainWindow::onQueueClear()
++{
++	m_queueList->clear();
++	updateQueueTitle();
++}
++
++
++void MainWindow::onQueueContextMenu(const QPoint& point)
++{
++	QListWidgetItem* item = m_queueList->itemAt(point);
++	if (!item)
++		return;
++
++	const int row = m_queueList->row(item);
++	QMenu menu;
++	QAction* actPlay = menu.addAction("Play now");
++	QAction* actTop = menu.addAction("Move to top (highest priority)");
++	QAction* actRemove = menu.addAction("Remove");
++	QAction* chosen = menu.exec(m_queueList->viewport()->mapToGlobal(point));
++	if (chosen == actPlay)
++		playQueueRow(row);
++	else if (chosen == actTop)
++	{
++		m_queueList->insertItem(0, m_queueList->takeItem(row));
++		m_queueList->setCurrentRow(0);
++	}
++	else if (chosen == actRemove)
++	{
++		delete m_queueList->takeItem(row);
++		updateQueueTitle();
++	}
++}
++
++
++void MainWindow::onQueueItemDoubleClicked(QListWidgetItem* item)
++{
++	playQueueRow(m_queueList->row(item));
++}
++
++
++void MainWindow::sortQueue(int mode)
++{
++	std::vector<QListWidgetItem*> items;
++	while (m_queueList->count() > 0)
++		items.push_back(m_queueList->takeItem(0));
++
++	QCollator collator;
++	collator.setNumericMode(true);
++	collator.setCaseSensitivity(Qt::CaseInsensitive);
++
++	switch (mode)
++	{
++	case 0:
++		std::stable_sort(
++			items.begin(), items.end(),
++			[&collator](QListWidgetItem* a, QListWidgetItem* b) { return collator.compare(a->text(), b->text()) < 0; }
++		);
++		break;
++	case 1:
++		std::stable_sort(
++			items.begin(), items.end(),
++			[&collator](QListWidgetItem* a, QListWidgetItem* b) { return collator.compare(a->text(), b->text()) > 0; }
++		);
++		break;
++	case 2:
++		std::reverse(items.begin(), items.end());
++		break;
++	default:
++		std::shuffle(items.begin(), items.end(), m_rng);
++		break;
++	}
++
++	for (QListWidgetItem* item : items)
++		m_queueList->addItem(item);
++}
++
++
+ QString MainWindow::formatPlaybackTime(double seconds)
+ {
+ 	const int total = std::max(0, (int)seconds);
+@@ -1257,6 +1712,22 @@ void MainWindow::ModelObserver::notify(ConfigModel& model, ConfigModel::notifica
+ 		if (p.ui->cb_mute_myself->isChecked() != model.getMuteMyselfDuringPb())
+ 			p.ui->cb_mute_myself->setChecked(model.getMuteMyselfDuringPb());
+ 		break;
++	case ConfigModel::NOTIFY_SET_FADE_SECONDS:
++		if (p.m_fadeSpin->value() != model.getFadeSeconds())
++			p.m_fadeSpin->setValue(model.getFadeSeconds());
++		break;
++	case ConfigModel::NOTIFY_SET_MUTE_OTHERS:
++		if (p.m_muteOthersCheck->isChecked() != model.getMuteOthers())
++			p.m_muteOthersCheck->setChecked(model.getMuteOthers());
++		break;
++	case ConfigModel::NOTIFY_SET_REPLAY_COUNT:
++		if (p.m_replaySpin->value() != model.getReplayCount())
++			p.m_replaySpin->setValue(model.getReplayCount());
++		break;
++	case ConfigModel::NOTIFY_SET_SHUFFLE:
++		if (p.m_shuffleButton->isChecked() != model.getShuffle())
++			p.m_shuffleButton->setChecked(model.getShuffle());
++		break;
+ 	case ConfigModel::NOTIFY_SET_WINDOW_SIZE:
+ 	{
+ 		QSize s = p.size();
+diff --git a/src/MainWindow.h b/src/MainWindow.h
+index 44591c4..0fd9793 100644
+--- a/src/MainWindow.h
++++ b/src/MainWindow.h
+@@ -21,6 +21,12 @@
+ #include <QRadioButton>
+ #include <QSlider>
+ #include <QLabel>
++#include <QListWidget>
++#include <QSpinBox>
++#include <QCheckBox>
++#include <QToolButton>
++#include <random>
++#include <vector>
+ 
+ 
+ #include "ui_MainWindow.h"
+@@ -88,6 +94,18 @@ class MainWindow : public QWidget
+ 	void onVolumeSliderContextMenuLocal(const QPoint& point);
+ 	void onVolumeSliderContextMenuRemote(const QPoint& point);
+ 
++	void onSoundFinished(bool preview);
++	void onClickedNext();
++	void onShuffleToggled(bool on);
++	void onReplayChanged(int value);
++	void onFadeChanged(int value);
++	void onMuteOthersToggled(bool on);
++	void onQueueMove(int delta);
++	void onQueueRemove();
++	void onQueueClear();
++	void onQueueContextMenu(const QPoint& point);
++	void onQueueItemDoubleClicked(QListWidgetItem* item);
++
+ 	void onSeekTimer();
+ 	void onSeekSliderMoved(int value);
+ 	void onSeekSliderReleased();
+@@ -122,6 +140,15 @@ class MainWindow : public QWidget
+ 	void applyTheme(ThemeMode mode);
+ 	void createSeekBar();
+ 	void createLogo();
++	void createExtrasRow();
++	void createQueueSection();
++	void addToQueue(size_t buttonId);
++	void updateQueueTitle();
++	void sortQueue(int mode);
++	bool playQueueRow(int row);
++	bool playNextFromQueue();
++	bool playRandomSound();
++	QString queueItemName(const SoundInfo& info);
+ 	void updateSeekBar(bool force);
+ 	void resetSeekBar();
+ 	void seekToSliderPosition();
+@@ -157,6 +184,19 @@ class MainWindow : public QWidget
+ 	QTimer* m_seekTimer;
+ 	QLabel* m_logoLabel;
+ 	QWidget* m_seekWidget;
++	QWidget* m_extrasWidget;
++	QToolButton* m_shuffleButton;
++	QSpinBox* m_replaySpin;
++	QSpinBox* m_fadeSpin;
++	QCheckBox* m_muteOthersCheck;
++	QToolButton* m_nextButton;
++	ExpandableSection* m_queueSection;
++	QListWidget* m_queueList;
++	bool m_queueAutoOpened = false;
++	std::vector<int> m_shuffleBag;
++	int m_shuffleBagConfig = -1;
++	int m_lastShuffleIndex = -1;
++	std::mt19937 m_rng;
+ 	QSlider* m_seekSlider;
+ 	QLabel* m_seekPositionLabel;
+ 	QLabel* m_seekDurationLabel;
+diff --git a/src/main.cpp b/src/main.cpp
+index 90898db..c7f24a8 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -72,6 +72,16 @@ void ModelObserver_Prog::notify(ConfigModel& model, ConfigModel::notifications_e
+ 		break;
+ 	case ConfigModel::NOTIFY_SET_MUTE_MYSELF_DURING_PB:
+ 		sampler->setMuteMyself(model.getMuteMyselfDuringPb());
++		break;
++	case ConfigModel::NOTIFY_SET_FADE_SECONDS:
++		sampler->setFadeSeconds(model.getFadeSeconds());
++		break;
++	case ConfigModel::NOTIFY_SET_MUTE_OTHERS:
++		sampler->setMuteOthers(model.getMuteOthers());
++		break;
++	case ConfigModel::NOTIFY_SET_REPLAY_COUNT:
++		sampler->setReplayCount(model.getReplayCount());
++		break;
+ 	default:
+ 		break;
+ 	}
+@@ -221,6 +231,13 @@ void sb_stopPlayback()
+ }
+ 
+ 
++/** Like sb_stopPlayback, but fades the sound out first if a fade time is configured */
++void sb_stopPlaybackFaded()
++{
++	sampler->stopPlaybackFaded();
++}
++
++
+ void sb_pauseButtonPressed()
+ {
+ 	if (sampler->getState() == Sampler::ePLAYING)
+@@ -334,7 +351,7 @@ void sb_onHotkeyPressed(const char* keyword)
+ 	}
+ 	else if (strcmp(keyword, HOTKEY_STOP_ALL) == 0)
+ 	{
+-		sb_stopPlayback();
++		sb_stopPlaybackFaded();
+ 	}
+ 	else if (strcmp(keyword, HOTKEY_PAUSE_ALL) == 0)
+ 	{
+diff --git a/src/main.h b/src/main.h
+index bbeee2a..058ba96 100644
+--- a/src/main.h
++++ b/src/main.h
+@@ -25,6 +25,7 @@ void sb_handlePlaybackData(
+ 	const unsigned int* channelSpeakerArray, unsigned int* channelFillMask
+ );
+ void sb_stopPlayback();
++void sb_stopPlaybackFaded();
+ void sb_init();
+ void sb_kill();
+ void sb_onServerChange(uint64 serverID);
+diff --git a/src/samples.cpp b/src/samples.cpp
+index 80b216d..bfac7c8 100644
+--- a/src/samples.cpp
++++ b/src/samples.cpp
+@@ -68,6 +68,9 @@ Sampler::~Sampler() {}
+ 
+ void Sampler::init()
+ {
++	// The fade out is finished inside the audio thread, the actual stop happens in the thread of the sampler
++	connect(this, &Sampler::fadeOutDone, this, &Sampler::stopPlayback, Qt::QueuedConnection);
++
+ 	m_sampleProducerThread.addBuffer(&m_sbCapture);
+ 	m_sampleProducerThread.addBuffer(&m_sbPlayback, m_localPlayback);
+ 	m_sampleProducerThread.start();
+@@ -95,8 +98,8 @@ double g_perfMeasurement = 0.0;
+ #endif
+ 
+ int Sampler::fetchSamples(
+-	SampleBuffer& sb, PeakMeter& pm, short* samples, int count, int channels, bool eraseConsumed, int ciLeft,
+-	int ciRight, bool overLeft, bool overRight
++	SampleBuffer& sb, PeakMeter& pm, BufState& bs, short* samples, int count, int channels, bool eraseConsumed,
++	int ciLeft, int ciRight, bool overLeft, bool overRight, bool discard
+ )
+ {
+ 	if (m_state == ePAUSED)
+@@ -107,6 +110,16 @@ int Sampler::fetchSamples(
+ 	if (sb.avail() == 0)
+ 		return 0;
+ 
++	// Muted for others: the samples are consumed (so the sound keeps running) but nothing is mixed into the stream
++	if (discard)
++	{
++		const int skip = std::min(count, sb.avail());
++		bs.pos += skip;
++		bs.ramp = std::max<int64_t>(0, bs.ramp - skip);
++		sb.consume(nullptr, skip, true);
++		return skip;
++	}
++
+ 	if (overLeft)
+ 	{
+ 		if (channels == 1)
+@@ -125,6 +138,37 @@ int Sampler::fetchSamples(
+ 	const short* const in = sb.getBufferData();
+ 	short* const out = samples;
+ 
++	// Fade in at the start, fade out at the end and while stopping
++	const int64_t fadeN = m_fadeSamples;
++	const bool ramping = m_fadingOut;
++	const int64_t rampTotal = std::max<int64_t>(1, m_rampTotal);
++	const int64_t endPos = m_endSamples;
++	const bool needGain = fadeN > 0 || ramping;
++	const float baseFactor = m_volumeFactor;
++	auto nextGain = [&]() -> float
++	{
++		float g = 1.0f;
++		if (fadeN > 0)
++		{
++			const int64_t rel = bs.pos - m_startSamples;
++			if (rel < fadeN)
++				g = std::min(g, (float)std::max<int64_t>(rel, 0) / (float)fadeN);
++			if (endPos > 0)
++			{
++				const int64_t rem = endPos - bs.pos;
++				if (rem < fadeN)
++					g = std::min(g, (float)std::max<int64_t>(rem, 0) / (float)fadeN);
++			}
++		}
++		if (ramping)
++		{
++			g *= (float)std::max<int64_t>(bs.ramp, 0) / (float)rampTotal;
++			if (bs.ramp > 0)
++				--bs.ramp;
++		}
++		return g;
++	};
++
+ #ifdef MEASURE_PERFORMANCE
+ 	std::chrono::time_point<HighResClock> start, end;
+ 	start = HighResClock::now();
+@@ -134,7 +178,9 @@ int Sampler::fetchSamples(
+ 	{
+ 		for (int i = 0; i < write; i++)
+ 		{
+-			float sample = out[i] + m_volumeFactor * (float(in[i * 2]) + float(in[i * 2 + 1])) * 0.5f;
++			const float vf = needGain ? baseFactor * nextGain() : baseFactor;
++			bs.pos++;
++			float sample = out[i] + vf * (float(in[i * 2]) + float(in[i * 2 + 1])) * 0.5f;
+ 			pm.process(sample);
+ 			out[i] = pm.limit(sample, AMP_THRESH);
+ 		}
+@@ -143,8 +189,10 @@ int Sampler::fetchSamples(
+ 	{
+ 		for (int i = 0; i < write; i++)
+ 		{
+-			float sample0 = out[i * channels + ciLeft] + m_volumeFactor * float(in[i * 2]);
+-			float sample1 = out[i * channels + ciRight] + m_volumeFactor * float(in[i * 2 + 1]);
++			const float vf = needGain ? baseFactor * nextGain() : baseFactor;
++			bs.pos++;
++			float sample0 = out[i * channels + ciLeft] + vf * float(in[i * 2]);
++			float sample1 = out[i * channels + ciRight] + vf * float(in[i * 2 + 1]);
+ 			pm.process(fabs(sample0) > fabs(sample1) ? sample0 : sample1);
+ 			out[i * channels + ciLeft] = pm.limit(sample0, AMP_THRESH);
+ 			out[i * channels + ciRight] = pm.limit(sample1, AMP_THRESH);
+@@ -186,13 +234,20 @@ int Sampler::fetchInputSamples(short* samples, int count, int channels, bool* fi
+ 	std::lock_guard<std::mutex> Lock(m_mutex);
+ 
+ 	setVolumeDb(m_globalDbSettingRemote + m_soundDbSetting);
+-	int written =
+-		fetchSamples(m_sbCapture, m_peakMeterCapture, samples, count, channels, true, 0, 1, m_muteMyself, m_muteMyself);
++	const bool muteOthers = m_muteOthers;
++	int written = fetchSamples(
++		m_sbCapture, m_peakMeterCapture, m_capState, samples, count, channels, true, 0, 1, m_muteMyself, m_muteMyself,
++		muteOthers
++	);
+ 
+ 	// What is sent to the server defines how far the sound has been played
+ 	if (written > 0 && m_state == ePLAYING)
+ 		m_positionSamples += written;
+ 
++	// Fade out for stopping is done, the sound can be stopped now
++	if (m_fadingOut && m_state == ePLAYING && m_capState.ramp <= 0 && !m_fadeDoneEmitted.exchange(true))
++		emit fadeOutDone();
++
+ 	if (m_state == ePLAYING && m_inputFile && m_inputFile->done())
+ 	{
+ 		SampleBuffer::Lock sbl(m_sbCapture.getMutex());
+@@ -202,10 +257,12 @@ int Sampler::fetchInputSamples(short* samples, int count, int channels, bool* fi
+ 			if (finished)
+ 				*finished = true;
+ 			emit onStopPlaying();
++			emit onSoundFinished(false);
+ 		}
+ 	}
+ 
+-	return written;
++	// Nothing of the sound is sent to the server while it is muted for others
++	return muteOthers ? 0 : written;
+ }
+ 
+ 
+@@ -221,8 +278,8 @@ int Sampler::fetchOutputSamples(
+ 	int ciRight = findChannelId(bitMaskRight, channelSpeakerArray, channels);
+ 	setVolumeDb(m_globalDbSettingLocal + m_soundDbSetting);
+ 	int written = fetchSamples(
+-		m_sbPlayback, m_peakMeterPlayback, samples, count, channels, true, ciLeft, ciRight,
+-		(*channelFillMask & bitMaskLeft) == 0, (*channelFillMask & bitMaskRight) == 0
++		m_sbPlayback, m_peakMeterPlayback, m_playState, samples, count, channels, true, ciLeft, ciRight,
++		(*channelFillMask & bitMaskLeft) == 0, (*channelFillMask & bitMaskRight) == 0, false
+ 	);
+ 
+ 	if (written > 0)
+@@ -232,6 +289,9 @@ int Sampler::fetchOutputSamples(
+ 	if (written > 0 && m_state == ePLAYING_PREVIEW)
+ 		m_positionSamples += written;
+ 
++	if (m_fadingOut && m_state == ePLAYING_PREVIEW && m_playState.ramp <= 0 && !m_fadeDoneEmitted.exchange(true))
++		emit fadeOutDone();
++
+ 	if (m_state == ePLAYING_PREVIEW && m_inputFile && m_inputFile->done())
+ 	{
+ 		SampleBuffer::Lock sbl(m_sbPlayback.getMutex());
+@@ -239,6 +299,7 @@ int Sampler::fetchOutputSamples(
+ 		{
+ 			m_state = eSILENT;
+ 			emit onStopPlaying();
++			emit onSoundFinished(true);
+ 		}
+ 	}
+ 
+@@ -248,12 +309,14 @@ int Sampler::fetchOutputSamples(
+ 
+ bool Sampler::playFile(const SoundInfo& sound)
+ {
++	m_replayLeft = m_replayCount.load();
+ 	return playSoundInternal(sound, false);
+ }
+ 
+ 
+ bool Sampler::playPreview(const SoundInfo& sound)
+ {
++	m_replayLeft = 0;
+ 	return playSoundInternal(sound, true);
+ }
+ 
+@@ -297,6 +360,78 @@ void Sampler::setMuteMyself(bool enabled)
+ }
+ 
+ 
++void Sampler::setMuteOthers(bool enabled)
++{
++	m_muteOthers = enabled;
++}
++
++
++void Sampler::setFadeSeconds(int seconds)
++{
++	m_fadeSamples = std::max(0, seconds) * sampleRate;
++}
++
++
++void Sampler::stopPlaybackFaded()
++{
++	std::lock_guard<std::mutex> Lock(m_mutex);
++
++	const int64_t fadeN = m_fadeSamples;
++	const state_e state = m_state;
++
++	// No fade configured, nothing playing, or already fading (second click on stop): stop right now
++	if (fadeN <= 0 || (state != ePLAYING && state != ePLAYING_PREVIEW) || m_fadingOut)
++	{
++		stopSoundInternal();
++		return;
++	}
++
++	m_replayLeft = 0; // Stopping by hand also ends the replays
++	m_rampTotal = fadeN;
++	m_capState.ramp = fadeN;
++	m_playState.ramp = fadeN;
++	m_fadeDoneEmitted = false;
++	m_fadingOut = true;
++}
++
++
++void Sampler::setReplayCount(int count)
++{
++	m_replayCount = std::max(0, count);
++}
++
++
++bool Sampler::takeReplay()
++{
++	int left = m_replayLeft;
++	while (left > 0)
++	{
++		if (m_replayLeft.compare_exchange_weak(left, left - 1))
++			return true;
++	}
++	return false;
++}
++
++
++void Sampler::clearReplay()
++{
++	m_replayLeft = 0;
++}
++
++
++bool Sampler::replayCurrent()
++{
++	SoundInfo sound;
++	{
++		std::lock_guard<std::mutex> Lock(m_mutex);
++		sound = m_currentSound;
++	}
++	if (sound.filename.isEmpty())
++		return false;
++	return playSoundInternal(sound, false);
++}
++
++
+ void Sampler::setVolumeDb(double decibel)
+ {
+ 	double factor = pow(10.0, decibel / 10.0);
+@@ -310,6 +445,9 @@ void Sampler::stopSoundInternal()
+ 	if (m_inputFile)
+ 	{
+ 		m_state = eSILENT;
++		m_fadingOut = false;
++		m_capState = BufState();
++		m_playState = BufState();
+ 		m_sampleProducerThread.setSource(nullptr);
+ 		m_inputFile->close();
+ 		delete m_inputFile;
+@@ -349,6 +487,18 @@ bool Sampler::playSoundInternal(const SoundInfo& sound, bool preview)
+ 	m_durationSamples = m_inputFile->outputSamplesEstimation();
+ 	m_positionSamples = (int64_t)(sound.getStartTime() * (double)sampleRate + 0.5);
+ 
++	// Fade in / fade out bookkeeping
++	m_currentSound = sound;
++	m_fadingOut = false;
++	m_fadeDoneEmitted = false;
++	m_startSamples = m_positionSamples;
++	m_capState = BufState();
++	m_playState = BufState();
++	m_capState.pos = m_playState.pos = m_startSamples;
++	const double playTime = sound.getPlayTime();
++	m_endSamples = playTime > 0.0 ? m_startSamples + (int64_t)(playTime * (double)sampleRate + 0.5)
++								  : (int64_t)m_durationSamples;
++
+ 	SampleBuffer::Lock sblc(m_sbCapture.getMutex());
+ 	SampleBuffer::Lock sblp(m_sbPlayback.getMutex());
+ 
+@@ -433,7 +583,10 @@ bool Sampler::seekPlayback(double seconds)
+ 	);
+ 
+ 	if (success)
++	{
+ 		m_positionSamples = (int64_t)(seconds * (double)sampleRate + 0.5);
++		m_capState.pos = m_playState.pos = m_positionSamples;
++	}
+ 
+ 	return success;
+ }
+diff --git a/src/samples.h b/src/samples.h
+index 82069ca..846695f 100644
+--- a/src/samples.h
++++ b/src/samples.h
+@@ -13,6 +13,7 @@
+ #include "SampleBuffer.h"
+ #include "SampleProducerThread.h"
+ #include "peakmeter.h"
++#include "SoundInfo.h"
+ 
+ #include <mutex>
+ #include <atomic>
+@@ -50,6 +51,24 @@ class Sampler : public QObject
+ 	void setVolumeRemote(int vol);
+ 	void setLocalPlayback(bool enabled);
+ 	void setMuteMyself(bool enabled);
++
++	// Hides the sound from everybody else on the server, you still hear it locally
++	void setMuteOthers(bool enabled);
++
++	// Fade in at the start, fade out at the end and when stopping with stopPlaybackFaded(). 0 = off
++	void setFadeSeconds(int seconds);
++	void stopPlaybackFaded();
++	bool isFadingOut() const
++	{
++		return m_fadingOut;
++	}
++
++	// Replay: how many extra times a sound is repeated after it has been played once
++	void setReplayCount(int count);
++	bool takeReplay(); // Consumes one pending replay, false if there is none left
++	void clearReplay();
++	bool replayCurrent(); // Starts the last played sound again (without resetting the replay counter)
++
+ 	void pausePlayback();
+ 	void unpausePlayback();
+ 	inline state_e getState() const
+@@ -72,14 +91,22 @@ class Sampler : public QObject
+ 	void onStopPlaying();
+ 	void onPausePlaying();
+ 	void onUnpausePlaying();
++	void onSoundFinished(bool preview); // The sound reached its end by itself (not stopped by the user)
++	void fadeOutDone();
+ 
+   private:
++	struct BufState
++	{
++		int64_t pos = 0; // Position (in samples of the sound file) of the next sample that leaves this buffer
++		int64_t ramp = 0; // Remaining samples of the fade out ramp when stopping
++	};
++
+ 	void stopSoundInternal();
+ 	bool playSoundInternal(const SoundInfo& sound, bool preview);
+ 	void setVolumeDb(double decibel);
+ 	int fetchSamples(
+-		SampleBuffer& sb, PeakMeter& pm, short* samples, int count, int channels, bool eraseConsumed, int ciLeft,
+-		int ciRight, bool overLeft, bool overRight
++		SampleBuffer& sb, PeakMeter& pm, BufState& bs, short* samples, int count, int channels, bool eraseConsumed,
++		int ciLeft, int ciRight, bool overLeft, bool overRight, bool discard
+ 	);
+ 	int findChannelId(unsigned int channel, const unsigned int* channelSpeakerArray, int count);
+ 	inline short scale(int val) const
+@@ -106,4 +133,18 @@ class Sampler : public QObject
+ 	bool m_muteMyself;
+ 	std::atomic<int64_t> m_positionSamples{0}; // Position of the sound file that has been played so far
+ 	std::atomic<int64_t> m_durationSamples{0}; // Length of the whole sound file, 0 if unknown
++
++	// Mute for others, fade and replay
++	std::atomic<bool> m_muteOthers{false};
++	std::atomic<int> m_fadeSamples{0};
++	std::atomic<bool> m_fadingOut{false};
++	std::atomic<bool> m_fadeDoneEmitted{false};
++	std::atomic<int> m_replayCount{0};
++	std::atomic<int> m_replayLeft{0};
++	int64_t m_rampTotal = 1;
++	int64_t m_startSamples = 0; // Where the sound started (crop start)
++	int64_t m_endSamples = 0; // Where the sound ends (crop end or end of file), 0 if unknown
++	BufState m_capState; // Samples that are sent to the server
++	BufState m_playState; // Samples that are played locally
++	SoundInfo m_currentSound;
+ };

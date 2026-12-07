@@ -68,6 +68,9 @@ Sampler::~Sampler() {}
 
 void Sampler::init()
 {
+	// The fade out is finished inside the audio thread, the actual stop happens in the thread of the sampler
+	connect(this, &Sampler::fadeOutDone, this, &Sampler::stopPlayback, Qt::QueuedConnection);
+
 	m_sampleProducerThread.addBuffer(&m_sbCapture);
 	m_sampleProducerThread.addBuffer(&m_sbPlayback, m_localPlayback);
 	m_sampleProducerThread.start();
@@ -95,8 +98,8 @@ double g_perfMeasurement = 0.0;
 #endif
 
 int Sampler::fetchSamples(
-	SampleBuffer& sb, PeakMeter& pm, short* samples, int count, int channels, bool eraseConsumed, int ciLeft,
-	int ciRight, bool overLeft, bool overRight
+	SampleBuffer& sb, PeakMeter& pm, BufState& bs, short* samples, int count, int channels, bool eraseConsumed,
+	int ciLeft, int ciRight, bool overLeft, bool overRight, bool discard
 )
 {
 	if (m_state == ePAUSED)
@@ -106,6 +109,16 @@ int Sampler::fetchSamples(
 
 	if (sb.avail() == 0)
 		return 0;
+
+	// Muted for others: the samples are consumed (so the sound keeps running) but nothing is mixed into the stream
+	if (discard)
+	{
+		const int skip = std::min(count, sb.avail());
+		bs.pos += skip;
+		bs.ramp = std::max<int64_t>(0, bs.ramp - skip);
+		sb.consume(nullptr, skip, true);
+		return skip;
+	}
 
 	if (overLeft)
 	{
@@ -125,6 +138,37 @@ int Sampler::fetchSamples(
 	const short* const in = sb.getBufferData();
 	short* const out = samples;
 
+	// Fade in at the start, fade out at the end and while stopping
+	const int64_t fadeN = m_fadeSamples;
+	const bool ramping = m_fadingOut;
+	const int64_t rampTotal = std::max<int64_t>(1, m_rampTotal);
+	const int64_t endPos = m_endSamples;
+	const bool needGain = fadeN > 0 || ramping;
+	const float baseFactor = m_volumeFactor;
+	auto nextGain = [&]() -> float
+	{
+		float g = 1.0f;
+		if (fadeN > 0)
+		{
+			const int64_t rel = bs.pos - m_startSamples;
+			if (rel < fadeN)
+				g = std::min(g, (float)std::max<int64_t>(rel, 0) / (float)fadeN);
+			if (endPos > 0)
+			{
+				const int64_t rem = endPos - bs.pos;
+				if (rem < fadeN)
+					g = std::min(g, (float)std::max<int64_t>(rem, 0) / (float)fadeN);
+			}
+		}
+		if (ramping)
+		{
+			g *= (float)std::max<int64_t>(bs.ramp, 0) / (float)rampTotal;
+			if (bs.ramp > 0)
+				--bs.ramp;
+		}
+		return g;
+	};
+
 #ifdef MEASURE_PERFORMANCE
 	std::chrono::time_point<HighResClock> start, end;
 	start = HighResClock::now();
@@ -134,7 +178,9 @@ int Sampler::fetchSamples(
 	{
 		for (int i = 0; i < write; i++)
 		{
-			float sample = out[i] + m_volumeFactor * (float(in[i * 2]) + float(in[i * 2 + 1])) * 0.5f;
+			const float vf = needGain ? baseFactor * nextGain() : baseFactor;
+			bs.pos++;
+			float sample = out[i] + vf * (float(in[i * 2]) + float(in[i * 2 + 1])) * 0.5f;
 			pm.process(sample);
 			out[i] = pm.limit(sample, AMP_THRESH);
 		}
@@ -143,8 +189,10 @@ int Sampler::fetchSamples(
 	{
 		for (int i = 0; i < write; i++)
 		{
-			float sample0 = out[i * channels + ciLeft] + m_volumeFactor * float(in[i * 2]);
-			float sample1 = out[i * channels + ciRight] + m_volumeFactor * float(in[i * 2 + 1]);
+			const float vf = needGain ? baseFactor * nextGain() : baseFactor;
+			bs.pos++;
+			float sample0 = out[i * channels + ciLeft] + vf * float(in[i * 2]);
+			float sample1 = out[i * channels + ciRight] + vf * float(in[i * 2 + 1]);
 			pm.process(fabs(sample0) > fabs(sample1) ? sample0 : sample1);
 			out[i * channels + ciLeft] = pm.limit(sample0, AMP_THRESH);
 			out[i * channels + ciRight] = pm.limit(sample1, AMP_THRESH);
@@ -186,12 +234,19 @@ int Sampler::fetchInputSamples(short* samples, int count, int channels, bool* fi
 	std::lock_guard<std::mutex> Lock(m_mutex);
 
 	setVolumeDb(m_globalDbSettingRemote + m_soundDbSetting);
-	int written =
-		fetchSamples(m_sbCapture, m_peakMeterCapture, samples, count, channels, true, 0, 1, m_muteMyself, m_muteMyself);
+	const bool muteOthers = m_muteOthers;
+	int written = fetchSamples(
+		m_sbCapture, m_peakMeterCapture, m_capState, samples, count, channels, true, 0, 1, m_muteMyself, m_muteMyself,
+		muteOthers
+	);
 
 	// What is sent to the server defines how far the sound has been played
 	if (written > 0 && m_state == ePLAYING)
 		m_positionSamples += written;
+
+	// Fade out for stopping is done, the sound can be stopped now
+	if (m_fadingOut && m_state == ePLAYING && m_capState.ramp <= 0 && !m_fadeDoneEmitted.exchange(true))
+		emit fadeOutDone();
 
 	if (m_state == ePLAYING && m_inputFile && m_inputFile->done())
 	{
@@ -202,10 +257,12 @@ int Sampler::fetchInputSamples(short* samples, int count, int channels, bool* fi
 			if (finished)
 				*finished = true;
 			emit onStopPlaying();
+			emit onSoundFinished(false);
 		}
 	}
 
-	return written;
+	// Nothing of the sound is sent to the server while it is muted for others
+	return muteOthers ? 0 : written;
 }
 
 
@@ -221,8 +278,8 @@ int Sampler::fetchOutputSamples(
 	int ciRight = findChannelId(bitMaskRight, channelSpeakerArray, channels);
 	setVolumeDb(m_globalDbSettingLocal + m_soundDbSetting);
 	int written = fetchSamples(
-		m_sbPlayback, m_peakMeterPlayback, samples, count, channels, true, ciLeft, ciRight,
-		(*channelFillMask & bitMaskLeft) == 0, (*channelFillMask & bitMaskRight) == 0
+		m_sbPlayback, m_peakMeterPlayback, m_playState, samples, count, channels, true, ciLeft, ciRight,
+		(*channelFillMask & bitMaskLeft) == 0, (*channelFillMask & bitMaskRight) == 0, false
 	);
 
 	if (written > 0)
@@ -232,6 +289,9 @@ int Sampler::fetchOutputSamples(
 	if (written > 0 && m_state == ePLAYING_PREVIEW)
 		m_positionSamples += written;
 
+	if (m_fadingOut && m_state == ePLAYING_PREVIEW && m_playState.ramp <= 0 && !m_fadeDoneEmitted.exchange(true))
+		emit fadeOutDone();
+
 	if (m_state == ePLAYING_PREVIEW && m_inputFile && m_inputFile->done())
 	{
 		SampleBuffer::Lock sbl(m_sbPlayback.getMutex());
@@ -239,6 +299,7 @@ int Sampler::fetchOutputSamples(
 		{
 			m_state = eSILENT;
 			emit onStopPlaying();
+			emit onSoundFinished(true);
 		}
 	}
 
@@ -248,12 +309,14 @@ int Sampler::fetchOutputSamples(
 
 bool Sampler::playFile(const SoundInfo& sound)
 {
+	m_replayLeft = m_replayCount.load();
 	return playSoundInternal(sound, false);
 }
 
 
 bool Sampler::playPreview(const SoundInfo& sound)
 {
+	m_replayLeft = 0;
 	return playSoundInternal(sound, true);
 }
 
@@ -297,6 +360,78 @@ void Sampler::setMuteMyself(bool enabled)
 }
 
 
+void Sampler::setMuteOthers(bool enabled)
+{
+	m_muteOthers = enabled;
+}
+
+
+void Sampler::setFadeSeconds(int seconds)
+{
+	m_fadeSamples = std::max(0, seconds) * sampleRate;
+}
+
+
+void Sampler::stopPlaybackFaded()
+{
+	std::lock_guard<std::mutex> Lock(m_mutex);
+
+	const int64_t fadeN = m_fadeSamples;
+	const state_e state = m_state;
+
+	// No fade configured, nothing playing, or already fading (second click on stop): stop right now
+	if (fadeN <= 0 || (state != ePLAYING && state != ePLAYING_PREVIEW) || m_fadingOut)
+	{
+		stopSoundInternal();
+		return;
+	}
+
+	m_replayLeft = 0; // Stopping by hand also ends the replays
+	m_rampTotal = fadeN;
+	m_capState.ramp = fadeN;
+	m_playState.ramp = fadeN;
+	m_fadeDoneEmitted = false;
+	m_fadingOut = true;
+}
+
+
+void Sampler::setReplayCount(int count)
+{
+	m_replayCount = std::max(0, count);
+}
+
+
+bool Sampler::takeReplay()
+{
+	int left = m_replayLeft;
+	while (left > 0)
+	{
+		if (m_replayLeft.compare_exchange_weak(left, left - 1))
+			return true;
+	}
+	return false;
+}
+
+
+void Sampler::clearReplay()
+{
+	m_replayLeft = 0;
+}
+
+
+bool Sampler::replayCurrent()
+{
+	SoundInfo sound;
+	{
+		std::lock_guard<std::mutex> Lock(m_mutex);
+		sound = m_currentSound;
+	}
+	if (sound.filename.isEmpty())
+		return false;
+	return playSoundInternal(sound, false);
+}
+
+
 void Sampler::setVolumeDb(double decibel)
 {
 	double factor = pow(10.0, decibel / 10.0);
@@ -310,6 +445,9 @@ void Sampler::stopSoundInternal()
 	if (m_inputFile)
 	{
 		m_state = eSILENT;
+		m_fadingOut = false;
+		m_capState = BufState();
+		m_playState = BufState();
 		m_sampleProducerThread.setSource(nullptr);
 		m_inputFile->close();
 		delete m_inputFile;
@@ -348,6 +486,18 @@ bool Sampler::playSoundInternal(const SoundInfo& sound, bool preview)
 
 	m_durationSamples = m_inputFile->outputSamplesEstimation();
 	m_positionSamples = (int64_t)(sound.getStartTime() * (double)sampleRate + 0.5);
+
+	// Fade in / fade out bookkeeping
+	m_currentSound = sound;
+	m_fadingOut = false;
+	m_fadeDoneEmitted = false;
+	m_startSamples = m_positionSamples;
+	m_capState = BufState();
+	m_playState = BufState();
+	m_capState.pos = m_playState.pos = m_startSamples;
+	const double playTime = sound.getPlayTime();
+	m_endSamples = playTime > 0.0 ? m_startSamples + (int64_t)(playTime * (double)sampleRate + 0.5)
+								  : (int64_t)m_durationSamples;
 
 	SampleBuffer::Lock sblc(m_sbCapture.getMutex());
 	SampleBuffer::Lock sblp(m_sbPlayback.getMutex());
@@ -433,7 +583,10 @@ bool Sampler::seekPlayback(double seconds)
 	);
 
 	if (success)
+	{
 		m_positionSamples = (int64_t)(seconds * (double)sampleRate + 0.5);
+		m_capState.pos = m_playState.pos = m_positionSamples;
+	}
 
 	return success;
 }

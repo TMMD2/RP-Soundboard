@@ -12,6 +12,7 @@ class ExpandableSection : public QWidget
   public:
 	explicit ExpandableSection(const QString& title = "", int animationDuration = 300, QWidget* parent = 0);
 	void setContentLayout(QLayout& contentLayout);
+	void setTitle(const QString& title);
 
   public slots:
 	void setExpanded(bool expanded);

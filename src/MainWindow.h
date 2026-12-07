@@ -21,6 +21,12 @@
 #include <QRadioButton>
 #include <QSlider>
 #include <QLabel>
+#include <QListWidget>
+#include <QSpinBox>
+#include <QCheckBox>
+#include <QToolButton>
+#include <random>
+#include <vector>
 
 
 #include "ui_MainWindow.h"
@@ -88,6 +94,18 @@ class MainWindow : public QWidget
 	void onVolumeSliderContextMenuLocal(const QPoint& point);
 	void onVolumeSliderContextMenuRemote(const QPoint& point);
 
+	void onSoundFinished(bool preview);
+	void onClickedNext();
+	void onShuffleToggled(bool on);
+	void onReplayChanged(int value);
+	void onFadeChanged(int value);
+	void onMuteOthersToggled(bool on);
+	void onQueueMove(int delta);
+	void onQueueRemove();
+	void onQueueClear();
+	void onQueueContextMenu(const QPoint& point);
+	void onQueueItemDoubleClicked(QListWidgetItem* item);
+
 	void onSeekTimer();
 	void onSeekSliderMoved(int value);
 	void onSeekSliderReleased();
@@ -122,6 +140,15 @@ class MainWindow : public QWidget
 	void applyTheme(ThemeMode mode);
 	void createSeekBar();
 	void createLogo();
+	void createExtrasRow();
+	void createQueueSection();
+	void addToQueue(size_t buttonId);
+	void updateQueueTitle();
+	void sortQueue(int mode);
+	bool playQueueRow(int row);
+	bool playNextFromQueue();
+	bool playRandomSound();
+	QString queueItemName(const SoundInfo& info);
 	void updateSeekBar(bool force);
 	void resetSeekBar();
 	void seekToSliderPosition();
@@ -157,6 +184,19 @@ class MainWindow : public QWidget
 	QTimer* m_seekTimer;
 	QLabel* m_logoLabel;
 	QWidget* m_seekWidget;
+	QWidget* m_extrasWidget;
+	QToolButton* m_shuffleButton;
+	QSpinBox* m_replaySpin;
+	QSpinBox* m_fadeSpin;
+	QCheckBox* m_muteOthersCheck;
+	QToolButton* m_nextButton;
+	ExpandableSection* m_queueSection;
+	QListWidget* m_queueList;
+	bool m_queueAutoOpened = false;
+	std::vector<int> m_shuffleBag;
+	int m_shuffleBagConfig = -1;
+	int m_lastShuffleIndex = -1;
+	std::mt19937 m_rng;
 	QSlider* m_seekSlider;
 	QLabel* m_seekPositionLabel;
 	QLabel* m_seekDurationLabel;

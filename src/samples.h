@@ -13,6 +13,7 @@
 #include "SampleBuffer.h"
 #include "SampleProducerThread.h"
 #include "peakmeter.h"
+#include "SoundInfo.h"
 
 #include <mutex>
 #include <atomic>
@@ -50,6 +51,24 @@ class Sampler : public QObject
 	void setVolumeRemote(int vol);
 	void setLocalPlayback(bool enabled);
 	void setMuteMyself(bool enabled);
+
+	// Hides the sound from everybody else on the server, you still hear it locally
+	void setMuteOthers(bool enabled);
+
+	// Fade in at the start, fade out at the end and when stopping with stopPlaybackFaded(). 0 = off
+	void setFadeSeconds(int seconds);
+	void stopPlaybackFaded();
+	bool isFadingOut() const
+	{
+		return m_fadingOut;
+	}
+
+	// Replay: how many extra times a sound is repeated after it has been played once
+	void setReplayCount(int count);
+	bool takeReplay(); // Consumes one pending replay, false if there is none left
+	void clearReplay();
+	bool replayCurrent(); // Starts the last played sound again (without resetting the replay counter)
+
 	void pausePlayback();
 	void unpausePlayback();
 	inline state_e getState() const
@@ -72,14 +91,22 @@ class Sampler : public QObject
 	void onStopPlaying();
 	void onPausePlaying();
 	void onUnpausePlaying();
+	void onSoundFinished(bool preview); // The sound reached its end by itself (not stopped by the user)
+	void fadeOutDone();
 
   private:
+	struct BufState
+	{
+		int64_t pos = 0; // Position (in samples of the sound file) of the next sample that leaves this buffer
+		int64_t ramp = 0; // Remaining samples of the fade out ramp when stopping
+	};
+
 	void stopSoundInternal();
 	bool playSoundInternal(const SoundInfo& sound, bool preview);
 	void setVolumeDb(double decibel);
 	int fetchSamples(
-		SampleBuffer& sb, PeakMeter& pm, short* samples, int count, int channels, bool eraseConsumed, int ciLeft,
-		int ciRight, bool overLeft, bool overRight
+		SampleBuffer& sb, PeakMeter& pm, BufState& bs, short* samples, int count, int channels, bool eraseConsumed,
+		int ciLeft, int ciRight, bool overLeft, bool overRight, bool discard
 	);
 	int findChannelId(unsigned int channel, const unsigned int* channelSpeakerArray, int count);
 	inline short scale(int val) const
@@ -106,4 +133,18 @@ class Sampler : public QObject
 	bool m_muteMyself;
 	std::atomic<int64_t> m_positionSamples{0}; // Position of the sound file that has been played so far
 	std::atomic<int64_t> m_durationSamples{0}; // Length of the whole sound file, 0 if unknown
+
+	// Mute for others, fade and replay
+	std::atomic<bool> m_muteOthers{false};
+	std::atomic<int> m_fadeSamples{0};
+	std::atomic<bool> m_fadingOut{false};
+	std::atomic<bool> m_fadeDoneEmitted{false};
+	std::atomic<int> m_replayCount{0};
+	std::atomic<int> m_replayLeft{0};
+	int64_t m_rampTotal = 1;
+	int64_t m_startSamples = 0; // Where the sound started (crop start)
+	int64_t m_endSamples = 0; // Where the sound ends (crop end or end of file), 0 if unknown
+	BufState m_capState; // Samples that are sent to the server
+	BufState m_playState; // Samples that are played locally
+	SoundInfo m_currentSound;
 };

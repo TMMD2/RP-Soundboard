@@ -25,6 +25,7 @@ void sb_handlePlaybackData(
 	const unsigned int* channelSpeakerArray, unsigned int* channelFillMask
 );
 void sb_stopPlayback();
+void sb_stopPlaybackFaded();
 void sb_init();
 void sb_kill();
 void sb_onServerChange(uint64 serverID);

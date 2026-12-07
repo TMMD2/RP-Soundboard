@@ -24,6 +24,9 @@
 #include <QMouseEvent>
 #include <QStyle>
 #include <QStyleOptionSlider>
+#include <QCollator>
+#include <QMenu>
+#include <QListWidgetItem>
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -45,12 +48,15 @@
 #include "Windows.h"
 #endif
 
+Q_DECLARE_METATYPE(SoundInfo)
+
 enum button_choices_e
 {
 	BC_CHOOSE = 0,
 	BC_ADVANCED,
 	BC_SET_HOTKEY,
 	BC_SET_COLOR,
+	BC_QUEUE,
 	BC_DELETE,
 };
 
@@ -196,8 +202,13 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 	connect(m_themeButton, &QPushButton::clicked, this, &MainWindow::onThemeButtonClicked);
 	ui->mainControlLineLayout->addWidget(m_themeButton);
 
+	m_rng.seed(std::random_device{}());
+	qRegisterMetaType<SoundInfo>("SoundInfo");
+
 	createSeekBar();
 	createLogo();
+	createExtrasRow();
+	createQueueSection();
 
 	settingsSection = new ExpandableSection("Settings", 200, this);
 	settingsSection->setContentLayout(*ui->settingsWidget->layout());
@@ -222,6 +233,10 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 	QAction* actSetColor = new QAction("Set Color", this);
 	actSetColor->setData((int)BC_SET_COLOR);
 	m_buttonContextMenu.addAction(actSetColor);
+
+	QAction* actQueue = new QAction("Add to Queue", this);
+	actQueue->setData((int)BC_QUEUE);
+	m_buttonContextMenu.addAction(actQueue);
 
 	QAction* actDeleteButton = new QAction("Danger: Reset Button", this);
 	actDeleteButton->setData((int)BC_DELETE);
@@ -286,6 +301,7 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 		Qt::QueuedConnection
 	);
 	connect(sampler, SIGNAL(onStopPlaying()), this, SLOT(onStopPlayingSound()), Qt::QueuedConnection);
+	connect(sampler, &Sampler::onSoundFinished, this, &MainWindow::onSoundFinished, Qt::QueuedConnection);
 	connect(
 		sampler, SIGNAL(onPausePlaying()), this, SLOT(onPausePlayingSound())
 	); // No queued connection since signal is emitted from GUI Thread
@@ -385,7 +401,8 @@ void MainWindow::onClickedPlay()
 
 void MainWindow::onClickedStop()
 {
-	sb_stopPlayback();
+	// Fades out first if a fade time is set
+	sb_stopPlaybackFaded();
 }
 
 
@@ -558,6 +575,9 @@ void MainWindow::showButtonContextMenu(const QPoint& point)
 				break;
 			case BC_SET_COLOR:
 				openButtonColorDialog(buttonId);
+				break;
+			case BC_QUEUE:
+				addToQueue(buttonId);
 				break;
 			case BC_DELETE:
 				deleteButton(buttonId);
@@ -826,6 +846,441 @@ void MainWindow::createSeekBar()
 	connect(m_seekSlider, &QSlider::sliderReleased, this, &MainWindow::onSeekSliderReleased);
 	// Keyboard and mouse wheel
 	connect(m_seekSlider, &QSlider::actionTriggered, this, &MainWindow::onSeekActionTriggered);
+}
+
+
+
+static QString symbol(ushort codepoint)
+{
+	return QString(QChar(codepoint));
+}
+
+
+void MainWindow::createExtrasRow()
+{
+	// One slim row under the seek bar, so the new features don't take much space.
+	m_extrasWidget = new QWidget(this);
+	m_extrasWidget->setStyleSheet(
+		"QToolButton#vcPill { padding: 1px 10px; border: 1px solid rgba(128,128,128,130); border-radius: 9px; }"
+		"QToolButton#vcPill:hover { border-color: #ff4ec7; }"
+		"QToolButton#vcPill:checked { color: white; border: 1px solid #ff4ec7;"
+		" background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8b3dff, stop:1 #ff4ec7); }"
+	);
+
+	QHBoxLayout* row = new QHBoxLayout(m_extrasWidget);
+	row->setContentsMargins(9, 0, 9, 3);
+	row->setSpacing(6);
+
+	m_shuffleButton = new QToolButton(m_extrasWidget);
+	m_shuffleButton->setObjectName("vcPill");
+	m_shuffleButton->setText("Shuffle");
+	m_shuffleButton->setCheckable(true);
+	m_shuffleButton->setCursor(Qt::PointingHandCursor);
+	m_shuffleButton->setToolTip("Plays the sounds of this configuration in random order, one after another");
+
+	QLabel* replayLabel = new QLabel("Replay", m_extrasWidget);
+	m_replaySpin = new QSpinBox(m_extrasWidget);
+	m_replaySpin->setRange(0, 99);
+	m_replaySpin->setPrefix(symbol(0x00D7) + " ");
+	m_replaySpin->setSpecialValueText("off");
+	m_replaySpin->setFixedWidth(60);
+	m_replaySpin->setToolTip("How many extra times every sound is repeated (0 = play once)");
+
+	QLabel* fadeLabel = new QLabel("Fade", m_extrasWidget);
+	m_fadeSpin = new QSpinBox(m_extrasWidget);
+	m_fadeSpin->setRange(0, 60);
+	m_fadeSpin->setSuffix(" s");
+	m_fadeSpin->setSpecialValueText("off");
+	m_fadeSpin->setFixedWidth(60);
+	m_fadeSpin->setToolTip("Fade in at the start, fade out at the end and when you press Stop (seconds)");
+
+	m_muteOthersCheck = new QCheckBox("Mute for others", m_extrasWidget);
+	m_muteOthersCheck->setToolTip("Only you hear the sound, nobody else on the server");
+
+	m_nextButton = new QToolButton(m_extrasWidget);
+	m_nextButton->setObjectName("vcPill");
+	m_nextButton->setText("Next " + symbol(0x00BB));
+	m_nextButton->setCursor(Qt::PointingHandCursor);
+	m_nextButton->setToolTip("Skip to the next sound of the queue (or a random one when shuffle is on)");
+
+	row->addWidget(m_shuffleButton);
+	row->addSpacing(4);
+	row->addWidget(replayLabel);
+	row->addWidget(m_replaySpin);
+	row->addSpacing(4);
+	row->addWidget(fadeLabel);
+	row->addWidget(m_fadeSpin);
+	row->addSpacing(4);
+	row->addWidget(m_muteOthersCheck);
+	row->addStretch(1);
+	row->addWidget(m_nextButton);
+
+	ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->indexOf(m_seekWidget) + 1, m_extrasWidget);
+
+	connect(m_shuffleButton, &QToolButton::toggled, this, &MainWindow::onShuffleToggled);
+	connect(m_replaySpin, QOverload<int>::of(&QSpinBox::valueChanged), this, &MainWindow::onReplayChanged);
+	connect(m_fadeSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, &MainWindow::onFadeChanged);
+	connect(m_muteOthersCheck, &QCheckBox::toggled, this, &MainWindow::onMuteOthersToggled);
+	connect(m_nextButton, &QToolButton::clicked, this, &MainWindow::onClickedNext);
+}
+
+
+void MainWindow::createQueueSection()
+{
+	// Collapsed by default: right click a sound button -> "Add to Queue"
+	m_queueList = new QListWidget(this);
+	m_queueList->setDragDropMode(QAbstractItemView::InternalMove);
+	m_queueList->setDefaultDropAction(Qt::MoveAction);
+	m_queueList->setSelectionMode(QAbstractItemView::SingleSelection);
+	m_queueList->setAlternatingRowColors(true);
+	m_queueList->setFixedHeight(92);
+	m_queueList->setContextMenuPolicy(Qt::CustomContextMenu);
+	m_queueList->setToolTip(
+		"Top = plays first. Drag to change the priority, double-click to play now, right click for more."
+	);
+
+	auto makeButton = [this](const QString& text, const QString& tip)
+	{
+		QToolButton* b = new QToolButton(this);
+		b->setText(text);
+		b->setToolTip(tip);
+		b->setAutoRaise(true);
+		b->setCursor(Qt::PointingHandCursor);
+		return b;
+	};
+
+	QToolButton* up = makeButton(symbol(0x25B2), "Move up (play earlier)");
+	QToolButton* down = makeButton(symbol(0x25BC), "Move down (play later)");
+	QToolButton* remove = makeButton(symbol(0x00D7), "Remove from queue");
+	QToolButton* clear = makeButton("Clear", "Remove everything from the queue");
+	QToolButton* play = makeButton("Play", "Play the first sound of the queue now");
+
+	QToolButton* sort = makeButton("Sort", "Sort the queue");
+	sort->setPopupMode(QToolButton::InstantPopup);
+	QMenu* sortMenu = new QMenu(sort);
+	sortMenu->addAction("Name A - Z", this, [this]() { sortQueue(0); });
+	sortMenu->addAction("Name Z - A", this, [this]() { sortQueue(1); });
+	sortMenu->addAction("Reverse order", this, [this]() { sortQueue(2); });
+	sortMenu->addAction("Randomize", this, [this]() { sortQueue(3); });
+	sort->setMenu(sortMenu);
+
+	QHBoxLayout* buttons = new QHBoxLayout();
+	buttons->setContentsMargins(0, 0, 0, 0);
+	buttons->setSpacing(2);
+	buttons->addWidget(up);
+	buttons->addWidget(down);
+	buttons->addWidget(remove);
+	buttons->addSpacing(6);
+	buttons->addWidget(sort);
+	buttons->addWidget(clear);
+	buttons->addStretch(1);
+	buttons->addWidget(play);
+
+	QVBoxLayout* content = new QVBoxLayout();
+	content->setContentsMargins(9, 2, 9, 4);
+	content->setSpacing(3);
+	content->addWidget(m_queueList);
+	content->addLayout(buttons);
+
+	m_queueSection = new ExpandableSection("Queue (0)", 200, this);
+	m_queueSection->setContentLayout(*content);
+	ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->indexOf(m_extrasWidget) + 1, m_queueSection);
+
+	connect(up, &QToolButton::clicked, this, [this]() { onQueueMove(-1); });
+	connect(down, &QToolButton::clicked, this, [this]() { onQueueMove(1); });
+	connect(remove, &QToolButton::clicked, this, &MainWindow::onQueueRemove);
+	connect(clear, &QToolButton::clicked, this, &MainWindow::onQueueClear);
+	connect(play, &QToolButton::clicked, this, [this]() { playNextFromQueue(); });
+	connect(m_queueList, &QListWidget::customContextMenuRequested, this, &MainWindow::onQueueContextMenu);
+	connect(m_queueList, &QListWidget::itemDoubleClicked, this, &MainWindow::onQueueItemDoubleClicked);
+	// Dragging changes the order, nothing else to do, but the title shows the amount of sounds
+	connect(m_queueList->model(), &QAbstractItemModel::rowsMoved, this, [this]() { updateQueueTitle(); });
+}
+
+
+QString MainWindow::queueItemName(const SoundInfo& info)
+{
+	QString name;
+	if (!info.customText.isEmpty())
+		name = unescapeCustomText(info.customText).replace("\n", " ");
+	else
+		name = QFileInfo(info.filename).completeBaseName();
+	return name;
+}
+
+
+void MainWindow::updateQueueTitle()
+{
+	m_queueSection->setTitle(QString("Queue (%1)").arg(m_queueList->count()));
+}
+
+
+void MainWindow::addToQueue(size_t buttonId)
+{
+	const SoundInfo* info = m_model->getSoundInfo(buttonId);
+	if (!info || info->filename.isEmpty())
+		return;
+
+	QListWidgetItem* item = new QListWidgetItem(queueItemName(*info));
+	item->setData(Qt::UserRole, QVariant::fromValue(*info));
+	item->setToolTip(info->filename);
+	m_queueList->addItem(item);
+	updateQueueTitle();
+
+	// Show where the sound went the first time
+	if (!m_queueAutoOpened)
+	{
+		m_queueAutoOpened = true;
+		m_queueSection->setExpanded(true);
+	}
+}
+
+
+bool MainWindow::playQueueRow(int row)
+{
+	while (row >= 0 && row < m_queueList->count())
+	{
+		QListWidgetItem* item = m_queueList->takeItem(row);
+		const SoundInfo info = item->data(Qt::UserRole).value<SoundInfo>();
+		const int result = sb_playFile(info);
+		if (result == 0)
+		{
+			delete item;
+			updateQueueTitle();
+			return true;
+		}
+		if (result == 2) // Not connected: keep the sound in the queue
+		{
+			m_queueList->insertItem(row, item);
+			updateQueueTitle();
+			return false;
+		}
+		// The file could not be opened, skip it and try the one behind it
+		delete item;
+		updateQueueTitle();
+	}
+	return false;
+}
+
+
+bool MainWindow::playNextFromQueue()
+{
+	return playQueueRow(0);
+}
+
+
+bool MainWindow::playRandomSound()
+{
+	const std::vector<SoundInfo>& sounds = static_cast<const ConfigModel*>(m_model)->sounds();
+	const int cfg = m_model->getConfiguration();
+
+	// Every sound is played once before one is repeated (and never the same one twice in a row)
+	if (cfg != m_shuffleBagConfig)
+	{
+		m_shuffleBag.clear();
+		m_shuffleBagConfig = cfg;
+		m_lastShuffleIndex = -1;
+	}
+
+	for (int attempt = 0; attempt < 2; ++attempt)
+	{
+		if (m_shuffleBag.empty())
+		{
+			for (int i = 0; i < (int)sounds.size(); ++i)
+				if (!sounds[i].filename.isEmpty())
+					m_shuffleBag.push_back(i);
+			std::shuffle(m_shuffleBag.begin(), m_shuffleBag.end(), m_rng);
+			if (m_shuffleBag.size() > 1 && m_shuffleBag.back() == m_lastShuffleIndex)
+				std::swap(m_shuffleBag.front(), m_shuffleBag.back());
+		}
+
+		while (!m_shuffleBag.empty())
+		{
+			const int index = m_shuffleBag.back();
+			m_shuffleBag.pop_back();
+			if (index >= (int)sounds.size() || sounds[index].filename.isEmpty())
+				continue;
+
+			const int result = sb_playFile(sounds[index]);
+			if (result == 0)
+			{
+				m_lastShuffleIndex = index;
+				return true;
+			}
+			if (result == 2) // Not connected
+				return false;
+		}
+	}
+	return false;
+}
+
+
+void MainWindow::onSoundFinished(bool preview)
+{
+	if (preview)
+		return;
+
+	Sampler* sampler = sb_getSampler();
+	if (!sampler || sampler->getState() != Sampler::eSILENT)
+		return; // Somebody already started something else
+
+	// Order: replay the same sound -> next sound of the queue -> random sound
+	if (sampler->takeReplay() && sampler->replayCurrent())
+		return;
+
+	if (playNextFromQueue())
+		return;
+
+	if (m_model->getShuffle())
+		playRandomSound();
+}
+
+
+void MainWindow::onClickedNext()
+{
+	Sampler* sampler = sb_getSampler();
+	if (!sampler)
+		return;
+
+	sampler->clearReplay();
+	if (playNextFromQueue())
+		return;
+	if (m_model->getShuffle() && playRandomSound())
+		return;
+	sb_stopPlayback();
+}
+
+
+void MainWindow::onShuffleToggled(bool on)
+{
+	m_model->setShuffle(on);
+	m_shuffleBag.clear();
+
+	// Switching shuffle on while nothing is playing starts the show
+	Sampler* sampler = sb_getSampler();
+	if (on && sampler && sampler->getState() == Sampler::eSILENT)
+	{
+		if (!playNextFromQueue())
+			playRandomSound();
+	}
+}
+
+
+void MainWindow::onReplayChanged(int value)
+{
+	m_model->setReplayCount(value);
+}
+
+
+void MainWindow::onFadeChanged(int value)
+{
+	m_model->setFadeSeconds(value);
+}
+
+
+void MainWindow::onMuteOthersToggled(bool on)
+{
+	m_model->setMuteOthers(on);
+}
+
+
+void MainWindow::onQueueMove(int delta)
+{
+	const int row = m_queueList->currentRow();
+	const int target = row + delta;
+	if (row < 0 || target < 0 || target >= m_queueList->count())
+		return;
+
+	QListWidgetItem* item = m_queueList->takeItem(row);
+	m_queueList->insertItem(target, item);
+	m_queueList->setCurrentRow(target);
+}
+
+
+void MainWindow::onQueueRemove()
+{
+	const int row = m_queueList->currentRow();
+	if (row < 0)
+		return;
+	delete m_queueList->takeItem(row);
+	updateQueueTitle();
+}
+
+
+void MainWindow::onQueueClear()
+{
+	m_queueList->clear();
+	updateQueueTitle();
+}
+
+
+void MainWindow::onQueueContextMenu(const QPoint& point)
+{
+	QListWidgetItem* item = m_queueList->itemAt(point);
+	if (!item)
+		return;
+
+	const int row = m_queueList->row(item);
+	QMenu menu;
+	QAction* actPlay = menu.addAction("Play now");
+	QAction* actTop = menu.addAction("Move to top (highest priority)");
+	QAction* actRemove = menu.addAction("Remove");
+	QAction* chosen = menu.exec(m_queueList->viewport()->mapToGlobal(point));
+	if (chosen == actPlay)
+		playQueueRow(row);
+	else if (chosen == actTop)
+	{
+		m_queueList->insertItem(0, m_queueList->takeItem(row));
+		m_queueList->setCurrentRow(0);
+	}
+	else if (chosen == actRemove)
+	{
+		delete m_queueList->takeItem(row);
+		updateQueueTitle();
+	}
+}
+
+
+void MainWindow::onQueueItemDoubleClicked(QListWidgetItem* item)
+{
+	playQueueRow(m_queueList->row(item));
+}
+
+
+void MainWindow::sortQueue(int mode)
+{
+	std::vector<QListWidgetItem*> items;
+	while (m_queueList->count() > 0)
+		items.push_back(m_queueList->takeItem(0));
+
+	QCollator collator;
+	collator.setNumericMode(true);
+	collator.setCaseSensitivity(Qt::CaseInsensitive);
+
+	switch (mode)
+	{
+	case 0:
+		std::stable_sort(
+			items.begin(), items.end(),
+			[&collator](QListWidgetItem* a, QListWidgetItem* b) { return collator.compare(a->text(), b->text()) < 0; }
+		);
+		break;
+	case 1:
+		std::stable_sort(
+			items.begin(), items.end(),
+			[&collator](QListWidgetItem* a, QListWidgetItem* b) { return collator.compare(a->text(), b->text()) > 0; }
+		);
+		break;
+	case 2:
+		std::reverse(items.begin(), items.end());
+		break;
+	default:
+		std::shuffle(items.begin(), items.end(), m_rng);
+		break;
+	}
+
+	for (QListWidgetItem* item : items)
+		m_queueList->addItem(item);
 }
 
 
@@ -1256,6 +1711,22 @@ void MainWindow::ModelObserver::notify(ConfigModel& model, ConfigModel::notifica
 	case ConfigModel::NOTIFY_SET_MUTE_MYSELF_DURING_PB:
 		if (p.ui->cb_mute_myself->isChecked() != model.getMuteMyselfDuringPb())
 			p.ui->cb_mute_myself->setChecked(model.getMuteMyselfDuringPb());
+		break;
+	case ConfigModel::NOTIFY_SET_FADE_SECONDS:
+		if (p.m_fadeSpin->value() != model.getFadeSeconds())
+			p.m_fadeSpin->setValue(model.getFadeSeconds());
+		break;
+	case ConfigModel::NOTIFY_SET_MUTE_OTHERS:
+		if (p.m_muteOthersCheck->isChecked() != model.getMuteOthers())
+			p.m_muteOthersCheck->setChecked(model.getMuteOthers());
+		break;
+	case ConfigModel::NOTIFY_SET_REPLAY_COUNT:
+		if (p.m_replaySpin->value() != model.getReplayCount())
+			p.m_replaySpin->setValue(model.getReplayCount());
+		break;
+	case ConfigModel::NOTIFY_SET_SHUFFLE:
+		if (p.m_shuffleButton->isChecked() != model.getShuffle())
+			p.m_shuffleButton->setChecked(model.getShuffle());
 		break;
 	case ConfigModel::NOTIFY_SET_WINDOW_SIZE:
 	{

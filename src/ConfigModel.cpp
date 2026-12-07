@@ -10,6 +10,7 @@
 #include "common.h"
 
 #include <QSettings>
+#include <algorithm>
 
 #include "ConfigModel.h"
 #include "Theme.h"
@@ -26,6 +27,10 @@ ConfigModel::ConfigModel()
 	m_volumeRemote = 80;
 	m_playbackLocal = true;
 	m_muteMyselfDuringPb = false;
+	m_fadeSeconds = 0;
+	m_muteOthers = false;
+	m_replayCount = 0;
+	m_shuffle = false;
 	m_windowWidth = 600;
 	m_windowHeight = 240;
 
@@ -69,6 +74,10 @@ void ConfigModel::readConfig(const QString& file)
 	m_volumeRemote = settings.value("volumeRemote", volume_old).toInt();
 	m_playbackLocal = settings.value("playback_local", true).toBool();
 	m_muteMyselfDuringPb = settings.value("mute_myself_during_pb", false).toBool();
+	m_fadeSeconds = std::min(60, std::max(0, settings.value("fade_seconds", 0).toInt()));
+	m_muteOthers = settings.value("mute_others", false).toBool();
+	m_replayCount = std::min(99, std::max(0, settings.value("replay_count", 0).toInt()));
+	m_shuffle = settings.value("shuffle", false).toBool();
 	m_windowWidth = settings.value("window_width", 600).toInt();
 	m_windowHeight = settings.value("window_height", 240).toInt();
 	m_bubbleButtonsBuild = settings.value("bubble_buttons_build", 0).toInt();
@@ -97,6 +106,10 @@ void ConfigModel::writeConfig(const QString& file)
 	settings.setValue("volumeRemote", m_volumeRemote);
 	settings.setValue("playback_local", m_playbackLocal);
 	settings.setValue("mute_myself_during_pb", m_muteMyselfDuringPb);
+	settings.setValue("fade_seconds", m_fadeSeconds);
+	settings.setValue("mute_others", m_muteOthers);
+	settings.setValue("replay_count", m_replayCount);
+	settings.setValue("shuffle", m_shuffle);
 	settings.setValue("window_width", m_windowWidth);
 	settings.setValue("window_height", m_windowHeight);
 	settings.setValue("bubble_buttons_build", m_bubbleButtonsBuild);
@@ -265,6 +278,38 @@ void ConfigModel::setMuteMyselfDuringPb(bool val)
 }
 
 
+void ConfigModel::setFadeSeconds(int seconds)
+{
+	m_fadeSeconds = std::min(60, std::max(0, seconds));
+	writeConfig();
+	notify(NOTIFY_SET_FADE_SECONDS, m_fadeSeconds);
+}
+
+
+void ConfigModel::setMuteOthers(bool val)
+{
+	m_muteOthers = val;
+	writeConfig();
+	notify(NOTIFY_SET_MUTE_OTHERS, val ? 1 : 0);
+}
+
+
+void ConfigModel::setReplayCount(int count)
+{
+	m_replayCount = std::min(99, std::max(0, count));
+	writeConfig();
+	notify(NOTIFY_SET_REPLAY_COUNT, m_replayCount);
+}
+
+
+void ConfigModel::setShuffle(bool val)
+{
+	m_shuffle = val;
+	writeConfig();
+	notify(NOTIFY_SET_SHUFFLE, val ? 1 : 0);
+}
+
+
 void ConfigModel::getWindowSize(int* width, int* height) const
 {
 	if (width)
@@ -376,6 +421,10 @@ void ConfigModel::notifyAllEvents()
 	notify(NOTIFY_SET_VOLUME_REMOTE, m_volumeRemote);
 	notify(NOTIFY_SET_PLAYBACK_LOCAL, m_playbackLocal);
 	notify(NOTIFY_SET_MUTE_MYSELF_DURING_PB, m_muteMyselfDuringPb);
+	notify(NOTIFY_SET_FADE_SECONDS, m_fadeSeconds);
+	notify(NOTIFY_SET_MUTE_OTHERS, m_muteOthers);
+	notify(NOTIFY_SET_REPLAY_COUNT, m_replayCount);
+	notify(NOTIFY_SET_SHUFFLE, m_shuffle);
 	notify(NOTIFY_SET_WINDOW_SIZE, 0);
 	notify(NOTIFY_SET_BUBBLE_BUTTONS_BUILD, m_bubbleButtonsBuild);
 	notify(NOTIFY_SET_BUBBLE_STOP_BUILD, m_bubbleStopBuild);

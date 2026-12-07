@@ -38,6 +38,10 @@ class ConfigModel
 		NOTIFY_SET_HOTKEYS_ENABLED,
 		NOTIFY_SET_NEXT_UPDATE_CHECK,
 		NOTIFY_SET_THEME_MODE,
+		NOTIFY_SET_FADE_SECONDS,
+		NOTIFY_SET_MUTE_OTHERS,
+		NOTIFY_SET_REPLAY_COUNT,
+		NOTIFY_SET_SHUFFLE,
 	};
 
 	class Observer
@@ -93,6 +97,30 @@ class ConfigModel
 		return m_playbackLocal;
 	}
 	void setPlaybackLocal(bool val);
+
+	inline int getFadeSeconds() const
+	{
+		return m_fadeSeconds;
+	}
+	void setFadeSeconds(int seconds);
+
+	inline bool getMuteOthers() const
+	{
+		return m_muteOthers;
+	}
+	void setMuteOthers(bool val);
+
+	inline int getReplayCount() const
+	{
+		return m_replayCount;
+	}
+	void setReplayCount(int count);
+
+	inline bool getShuffle() const
+	{
+		return m_shuffle;
+	}
+	void setShuffle(bool val);
 
 	inline bool getMuteMyselfDuringPb() const
 	{
@@ -180,6 +208,10 @@ class ConfigModel
 	int m_volumeRemote;
 	bool m_playbackLocal;
 	bool m_muteMyselfDuringPb;
+	int m_fadeSeconds;
+	bool m_muteOthers;
+	int m_replayCount;
+	bool m_shuffle;
 	int m_windowWidth;
 	int m_windowHeight;
 

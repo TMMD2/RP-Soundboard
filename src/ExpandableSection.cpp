@@ -64,6 +64,12 @@ void ExpandableSection::setContentLayout(QLayout& contentLayout)
 }
 
 
+void ExpandableSection::setTitle(const QString& title)
+{
+	toggleButton.setText(title);
+}
+
+
 void ExpandableSection::setExpanded(bool expanded)
 {
 	toggleButton.blockSignals(true);
