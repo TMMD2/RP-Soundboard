@@ -44,7 +44,7 @@ QByteArray removeUnsync(const QByteArray& in)
 	for (int i = 0; i < in.size(); ++i)
 	{
 		out.append(in[i]);
-		if ((uchar)in[i] == 0xFF && i + 1 < in.size() && in[i + 1] == 0)
+		if ((uchar)in[i] == 0xFF && i + 1 < in.size() && in[i + 1] == '\0')
 			++i;
 	}
 	return out;
@@ -60,7 +60,7 @@ int skipText(const QByteArray& d, int pos, int encoding)
 		return z < 0 ? -1 : z + 1;
 	}
 	for (int i = pos; i + 1 < d.size(); i += 2)
-		if (d[i] == 0 && d[i + 1] == 0)
+		if (d[i] == '\0' && d[i + 1] == '\0')
 			return i + 2;
 	return -1;
 }
@@ -100,7 +100,7 @@ QImage imageFromId3(const QString& path)
 
 	while (pos + headLen <= tag.size())
 	{
-		if (tag[pos] == 0)
+		if (tag[pos] == '\0')
 			break; // Padding
 
 		const QByteArray id = tag.mid(pos, idLen);

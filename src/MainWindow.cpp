@@ -1103,10 +1103,10 @@ void MainWindow::refreshNow()
 {
 	const int rows = std::max(1, m_model->getRows());
 	const int cols = std::max(1, m_model->getCols());
-	const int slots = std::min(kMaxSlots, rows * cols);
-	m_slotModel->setSlotCount(slots);
+	const int slotTotal = std::min(kMaxSlots, rows * cols);
+	m_slotModel->setSlotCount(slotTotal);
 	m_slotModel->refreshAll();
-	m_slotsLabel->setText(QString("%1 slots (rows x columns, max %2)").arg(slots).arg(kMaxSlots));
+	m_slotsLabel->setText(QString("%1 slots (rows x columns, max %2)").arg(slotTotal).arg(kMaxSlots));
 	updateCounts();
 }
 
