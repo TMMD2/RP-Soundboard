@@ -5,42 +5,41 @@
 // All rights reserved
 // Contact: rp_soundboard@mgraefe.de
 //----------------------------------
+//
+// New interface: library grid with covers, sidebar, configuration panel, player bar with gradual
+// "fade to level", and the queue as a floating panel.
 
 #pragma once
 
-#include <QDialog>
-#include <QWidget>
-#include <QGridLayout>
-#include <QPushButton>
-#include <QBoxLayout>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QPointer>
-#include <QTimer>
-#include <QList>
-#include <QUrl>
-#include <QRadioButton>
+#include <QPushButton>
 #include <QSlider>
-#include <QLabel>
-#include <QListWidget>
 #include <QSpinBox>
-#include <QCheckBox>
+#include <QStackedWidget>
+#include <QTimer>
 #include <QToolButton>
+#include <QUrl>
+#include <QWidget>
+#include <array>
 #include <random>
 #include <vector>
 
-
-#include "ui_MainWindow.h"
 #include "ConfigModel.h"
 #include "Theme.h"
 
 class SpeechBubble;
-class ExpandableSection;
-class SoundButton;
-
-namespace Ui
-{
-class MainWindow;
-}
+class ClassicMainWindow;
+class SoundGridView;
+class SoundSlotModel;
+class SoundFilterProxy;
+class QueuePopup;
+class QueueListWidget;
 
 class MainWindow : public QWidget
 {
@@ -67,9 +66,9 @@ class MainWindow : public QWidget
   protected:
 	virtual void closeEvent(QCloseEvent* evt) override;
 	virtual void showEvent(QShowEvent* evt) override;
+	virtual void resizeEvent(QResizeEvent* evt) override;
 
   private slots:
-	void onClickedPlay();
 	void onClickedStop();
 	void onUpdateVolumeLocal(int val);
 	void onUpdateVolumeRemote(int val);
@@ -77,22 +76,14 @@ class MainWindow : public QWidget
 	void onUpdateCols(int val);
 	void onUpdateRows(int val);
 	void onUpdateMuteMyself(bool val);
-	void showButtonContextMenu(const QPoint& point);
-	void showStopButtonContextMenu(const QPoint& point);
-	void showPauseButtonContextMenu(const QPoint& point);
 	void onStartPlayingSound(bool preview, QString filename);
 	void onStopPlayingSound();
 	void onPausePlayingSound();
 	void onUnpausePlayingSound();
-	void onPlayingIconTimer();
 	void onUpdateShowHotkeysOnButtons(bool val);
 	void onUpdateHotkeysDisabled(bool val);
-	void onButtonFileDropped(const QList<QUrl>& urls);
 	void onButtonPausePressed();
-	void onButtonDroppedOnButton(SoundButton* button);
-	void onFilterEditTextChanged(const QString& filter);
-	void onVolumeSliderContextMenuLocal(const QPoint& point);
-	void onVolumeSliderContextMenuRemote(const QPoint& point);
+	void onSearchTextChanged(const QString& text);
 
 	void onSoundFinished(bool preview);
 	void onClickedNext();
@@ -100,59 +91,95 @@ class MainWindow : public QWidget
 	void onReplayChanged(int value);
 	void onFadeChanged(int value);
 	void onMuteOthersToggled(bool on);
+
+	// Gradual fade of the running sound to a chosen level
+	void onFadeToLevel();
+	void onFadeToNormal();
+
 	void onQueueMove(int delta);
 	void onQueueRemove();
 	void onQueueClear();
 	void onQueueContextMenu(const QPoint& point);
 	void onQueueItemDoubleClicked(QListWidgetItem* item);
+	void onQueueSlotDropped(int slot, int row);
 
 	void onSeekTimer();
 	void onSeekSliderMoved(int value);
 	void onSeekSliderReleased();
 	void onSeekActionTriggered(int action);
 
-	void onSetConfig();
-	void onConfigHotkey();
-
 	void onSaveModel();
 	void onLoadModel();
 	void onThemeButtonClicked();
+	void onStyleButtonClicked();
+	void onClassicConfigChanged(int cfg);
+
+	void onGridClicked(const QModelIndex& index);
+	void onGridContextMenu(const QPoint& point);
+	void onGridFavoriteToggled(int slot);
+	void onGridSlotsDropped(int source, int target);
+	void onGridFilesDropped(int target, const QList<QUrl>& urls);
+	void onAddFiles();
+	void onAddFolder();
+	void onCoverReady(const QString& filename);
 
   signals:
 	void hotkeyRecordedEvent(QString keyword, QString key);
 
   private:
+	void buildUi();
+	QWidget* createTopBar();
+	QWidget* createSidebar();
+	QWidget* createLibraryPage();
+	QWidget* createSettingsPage();
+	QWidget* createRightPanel();
+	QWidget* createPlayerBar();
+	void createQueuePopup();
+
 	void showSetHotkeyMenu(const char* hotkeyName, const QPoint& point);
-	void setPlayingLabelIcon(int index);
+	void showSlotContextMenu(int slot, const QPoint& globalPos);
 	void playSound(size_t buttonId);
 	void chooseFile(size_t buttonId);
-
+	void chooseCover(size_t buttonId);
 	void setButtonFile(size_t buttonId, const QString& fn, bool askForDisablingCrop = true);
+	void fillSlots(const QStringList& files);
+	QStringList collectAudioFiles(const QString& path) const;
 
 	void openAdvanced(size_t buttonId);
 	void deleteButton(size_t buttonId);
-	void createButtons();
-	void createConfigButtons();
-	void updateButtonText(int i);
 	void openHotkeySetDialog(size_t buttonId);
 	void openButtonColorDialog(size_t buttonId);
-	QString unescapeCustomText(const QString& text);
+
+	void setClassicUi(bool classic);
 	void applyTheme(ThemeMode mode);
-	void createSeekBar();
-	void createLogo();
-	void createExtrasRow();
-	void createQueueSection();
+	void refreshIcons();
+	void scheduleRefresh();
+	void refreshNow();
+	void updateCounts();
+	void setPage(int navIndex);
+
+	void toggleQueuePopup();
+	void showQueuePopup();
 	void addToQueue(size_t buttonId);
+	QListWidgetItem* makeQueueItem(const SoundInfo& info);
+	void refreshQueueIcons();
 	void updateQueueTitle();
 	void sortQueue(int mode);
 	bool playQueueRow(int row);
 	bool playNextFromQueue();
 	bool playRandomSound();
 	QString queueItemName(const SoundInfo& info);
+	QString titleForFile(const QString& filename) const;
+	void updateNowCover();
+	void setNowText(const QString& title, const QString& sub);
+
 	void updateSeekBar(bool force);
 	void resetSeekBar();
 	void seekToSliderPosition();
 	static QString formatPlaybackTime(double seconds);
+
+	void loadUiPrefs();
+	void saveUiPrefs();
 
 	class ModelObserver : public ConfigModel::Observer
 	{
@@ -167,46 +194,100 @@ class MainWindow : public QWidget
 		MainWindow& p;
 	};
 
-	Ui::MainWindow* ui;
-	std::vector<SoundButton*> m_buttons;
 	ConfigModel* m_model;
-	QBoxLayout* m_configArea;
 	ModelObserver m_modelObserver;
-	QMenu m_buttonContextMenu;
 	QPointer<SpeechBubble> m_buttonBubble;
 	QPointer<SpeechBubble> m_notConnectedBubble;
 	QPointer<SpeechBubble> m_colsBubble;
 	QPointer<SpeechBubble> m_stopBubble;
-	QAction* actSetHotkey;
-	ExpandableSection* settingsSection;
-	ExpandableSection* configsSection;
-	QTimer* playingIconTimer;
-	QTimer* m_seekTimer;
-	QLabel* m_logoLabel;
-	QWidget* m_seekWidget;
-	QWidget* m_extrasWidget;
-	QToolButton* m_shuffleButton;
-	QSpinBox* m_replaySpin;
-	QSpinBox* m_fadeSpin;
-	QCheckBox* m_muteOthersCheck;
-	QToolButton* m_nextButton;
-	ExpandableSection* m_queueSection;
-	QListWidget* m_queueList;
+
+	// Library
+	SoundSlotModel* m_slotModel = nullptr;
+	SoundFilterProxy* m_proxy = nullptr;
+	SoundGridView* m_view = nullptr;
+	QStackedWidget* m_pages = nullptr;
+	QLineEdit* m_search = nullptr;
+	QLabel* m_libTitle = nullptr;
+	QLabel* m_statusLabel = nullptr;
+	QLabel* m_countLabel = nullptr;
+	QSlider* m_sizeSlider = nullptr;
+	QToolButton* m_gridModeBtn = nullptr;
+	QToolButton* m_listModeBtn = nullptr;
+	QTimer* m_refreshTimer = nullptr;
+
+	// Sidebar / panels
+	struct NavEntry
+	{
+		QPushButton* button;
+		int glyph;
+		QString title;
+	};
+	std::vector<NavEntry> m_nav;
+	QButtonGroup* m_navGroup = nullptr;
+	QPushButton* m_addButton = nullptr;
+	QPushButton* m_queueButton = nullptr;
+	QPushButton* m_themeButton = nullptr;
+	QPushButton* m_styleButton = nullptr;
+	std::array<QPushButton*, NUM_CONFIGS> m_configButtons;
+	std::array<QToolButton*, NUM_CONFIGS> m_configHotkeyButtons;
+	QButtonGroup* m_configGroup = nullptr;
+	QCheckBox* m_muteLocallyCheck = nullptr;
+	QCheckBox* m_muteMyselfCheck = nullptr;
+	QCheckBox* m_muteOthersCheck = nullptr;
+
+	// Settings page
+	QSpinBox* m_rowsSpin = nullptr;
+	QSpinBox* m_colsSpin = nullptr;
+	QLabel* m_slotsLabel = nullptr;
+	QCheckBox* m_showHotkeysCheck = nullptr;
+	QCheckBox* m_disableHotkeysCheck = nullptr;
+	QSpinBox* m_fadeSpin = nullptr;
+	QSpinBox* m_levelSecondsSpin = nullptr;
+
+	// Player bar
+	QLabel* m_nowCover = nullptr;
+	QLabel* m_nowTitle = nullptr;
+	QLabel* m_nowSub = nullptr;
+	QPushButton* m_stopBtn = nullptr;
+	QPushButton* m_pauseBtn = nullptr;
+	QPushButton* m_nextBtn = nullptr;
+	QToolButton* m_shuffleButton = nullptr;
+	QSpinBox* m_replaySpin = nullptr;
+	QSpinBox* m_levelSpin = nullptr;
+	QPushButton* m_levelBtn = nullptr;
+	QPushButton* m_levelResetBtn = nullptr;
+	QLabel* m_levelInfo = nullptr;
+	QSlider* m_volLocal = nullptr;
+	QSlider* m_volRemote = nullptr;
+	QSlider* m_seekSlider = nullptr;
+	QLabel* m_seekPositionLabel = nullptr;
+	QLabel* m_seekDurationLabel = nullptr;
+	QTimer* m_seekTimer = nullptr;
+	qint64 m_seekDurationMs = 0;
+	QString m_nowFile;
+	QString m_nowTitleFull;
+	QIcon m_pauseIcon;
+	QIcon m_playIcon;
+
+	// Queue
+	QueuePopup* m_queuePopup = nullptr;
+	QueueListWidget* m_queueList = nullptr;
 	bool m_queueAutoOpened = false;
 	std::vector<int> m_shuffleBag;
 	int m_shuffleBagConfig = -1;
 	int m_lastShuffleIndex = -1;
 	std::mt19937 m_rng;
-	QSlider* m_seekSlider;
-	QLabel* m_seekPositionLabel;
-	QLabel* m_seekDurationLabel;
-	qint64 m_seekDurationMs;
-	int playingIconIndex;
-	QIcon m_pauseIcon;
-	QIcon m_playIcon;
-	std::array<QRadioButton*, NUM_CONFIGS> m_configRadioButtons;
-	std::array<QPushButton*, NUM_CONFIGS> m_configHotkeyButtons;
-	QPushButton* m_themeButton;
-	std::array<QPixmap, 4> m_speakerPixmapsLight;
-	std::array<QPixmap, 4> m_speakerPixmapsDark;
+
+	// Settings of the new interface
+	int m_levelTarget = 40;
+	int m_levelSeconds = 3;
+	bool m_dark = true;
+	bool m_uiActive = true; // false while the original interface is shown
+	bool m_classicUi = false; // true = the original interface is shown instead of the new one
+
+	// Both interfaces live in this window and share the same ConfigModel
+	QStackedWidget* m_uiStack = nullptr;
+	QWidget* m_modernRoot = nullptr;
+	ClassicMainWindow* m_classic = nullptr;
+	QWidget* m_classicStrip = nullptr;
 };

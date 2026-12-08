@@ -143,7 +143,9 @@ int Sampler::fetchSamples(
 	const bool ramping = m_fadingOut;
 	const int64_t rampTotal = std::max<int64_t>(1, m_rampTotal);
 	const int64_t endPos = m_endSamples;
-	const bool needGain = fadeN > 0 || ramping;
+	const float duckTarget = m_duckTarget;
+	const float duckCoeff = m_duckCoeff;
+	const bool needGain = fadeN > 0 || ramping || duckTarget != 1.0f || bs.duck != 1.0f;
 	const float baseFactor = m_volumeFactor;
 	auto nextGain = [&]() -> float
 	{
@@ -166,6 +168,14 @@ int Sampler::fetchSamples(
 			if (bs.ramp > 0)
 				--bs.ramp;
 		}
+		// Fade to level: one pole smoothing towards the wanted gain, so it glides instead of jumping
+		if (bs.duck != duckTarget)
+		{
+			bs.duck += (duckTarget - bs.duck) * duckCoeff;
+			if (fabsf(duckTarget - bs.duck) < 0.0005f)
+				bs.duck = duckTarget;
+		}
+		g *= bs.duck;
 		return g;
 	};
 
@@ -372,6 +382,17 @@ void Sampler::setFadeSeconds(int seconds)
 }
 
 
+void Sampler::fadeToLevel(int percent, double seconds)
+{
+	const float target = (float)std::min(100, std::max(0, percent)) / 100.0f;
+
+	// A one pole filter is at ~98% of the way after four time constants
+	const double tau = std::max(0.05, seconds) / 4.0;
+	m_duckCoeff = (float)(1.0 - exp(-1.0 / (tau * (double)sampleRate)));
+	m_duckTarget = target;
+}
+
+
 void Sampler::stopPlaybackFaded()
 {
 	std::lock_guard<std::mutex> Lock(m_mutex);
@@ -446,6 +467,7 @@ void Sampler::stopSoundInternal()
 	{
 		m_state = eSILENT;
 		m_fadingOut = false;
+		m_duckTarget = 1.0f;
 		m_capState = BufState();
 		m_playState = BufState();
 		m_sampleProducerThread.setSource(nullptr);
@@ -490,6 +512,7 @@ bool Sampler::playSoundInternal(const SoundInfo& sound, bool preview)
 	// Fade in / fade out bookkeeping
 	m_currentSound = sound;
 	m_fadingOut = false;
+	m_duckTarget = 1.0f; // every new sound starts at its normal level
 	m_fadeDoneEmitted = false;
 	m_startSamples = m_positionSamples;
 	m_capState = BufState();

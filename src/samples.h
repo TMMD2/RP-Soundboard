@@ -58,6 +58,15 @@ class Sampler : public QObject
 	// Fade in at the start, fade out at the end and when stopping with stopPlaybackFaded(). 0 = off
 	void setFadeSeconds(int seconds);
 	void stopPlaybackFaded();
+
+	// Gradual level change while a sound is playing: moves the volume of the running sound smoothly to
+	// percent (0..100) of its normal level within about `seconds`. 100 brings it back to normal.
+	void fadeToLevel(int percent, double seconds);
+	int getLevelTarget() const
+	{
+		return (int)(m_duckTarget.load() * 100.0f + 0.5f);
+	}
+
 	bool isFadingOut() const
 	{
 		return m_fadingOut;
@@ -99,6 +108,7 @@ class Sampler : public QObject
 	{
 		int64_t pos = 0; // Position (in samples of the sound file) of the next sample that leaves this buffer
 		int64_t ramp = 0; // Remaining samples of the fade out ramp when stopping
+		float duck = 1.0f; // Current gain of the "fade to level" (follows m_duckTarget smoothly)
 	};
 
 	void stopSoundInternal();
@@ -138,6 +148,8 @@ class Sampler : public QObject
 	std::atomic<bool> m_muteOthers{false};
 	std::atomic<int> m_fadeSamples{0};
 	std::atomic<bool> m_fadingOut{false};
+	std::atomic<float> m_duckTarget{1.0f}; // Wanted gain of "fade to level"
+	std::atomic<float> m_duckCoeff{0.0f}; // Per sample smoothing factor, derived from the fade time
 	std::atomic<bool> m_fadeDoneEmitted{false};
 	std::atomic<int> m_replayCount{0};
 	std::atomic<int> m_replayLeft{0};
