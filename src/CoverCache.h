@@ -11,6 +11,7 @@
 #include <QPixmap>
 #include <QSet>
 #include <QString>
+#include <QThreadPool>
 
 class CoverCache : public QObject
 {
@@ -49,4 +50,6 @@ class CoverCache : public QObject
 	QSet<QString> m_none;
 	QHash<QString, QString> m_custom;
 	bool m_customLoaded = false;
+	QThreadPool m_pool; // Own pool with few threads, so loading many covers never starves the TeamSpeak client
+	int m_priority = 0;
 };

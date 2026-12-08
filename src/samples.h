@@ -59,6 +59,14 @@ class Sampler : public QObject
 	void setFadeSeconds(int seconds);
 	void stopPlaybackFaded();
 
+	// Playback speed of the running and all following sounds: 0.5 = half speed, 2.0 = double speed.
+	// The pitch changes with the speed, like a record that is played faster or slower.
+	void setPlaybackRate(double rate);
+	double getPlaybackRate() const
+	{
+		return (double)m_rate.load();
+	}
+
 	// Gradual level change while a sound is playing: moves the volume of the running sound smoothly to
 	// percent (0..100) of its normal level within about `seconds`. 100 brings it back to normal.
 	void fadeToLevel(int percent, double seconds);
@@ -108,6 +116,7 @@ class Sampler : public QObject
 	{
 		int64_t pos = 0; // Position (in samples of the sound file) of the next sample that leaves this buffer
 		int64_t ramp = 0; // Remaining samples of the fade out ramp when stopping
+		double frac = 0.0; // Fractional read position inside the input buffer (playback speed)
 		float duck = 1.0f; // Current gain of the "fade to level" (follows m_duckTarget smoothly)
 	};
 
@@ -148,6 +157,8 @@ class Sampler : public QObject
 	std::atomic<bool> m_muteOthers{false};
 	std::atomic<int> m_fadeSamples{0};
 	std::atomic<bool> m_fadingOut{false};
+	std::atomic<float> m_rate{1.0f}; // Playback speed
+	int m_lastConsumed = 0; // Source frames the last fetchSamples() call used up (differs from what it wrote when the speed is not 1)
 	std::atomic<float> m_duckTarget{1.0f}; // Wanted gain of "fade to level"
 	std::atomic<float> m_duckCoeff{0.0f}; // Per sample smoothing factor, derived from the fade time
 	std::atomic<bool> m_fadeDoneEmitted{false};

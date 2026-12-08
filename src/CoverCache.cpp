@@ -288,6 +288,7 @@ CoverCache::CoverCache() :
 	m_cache(48 * 1024) // Cost is measured in KB
 {
 	qRegisterMetaType<QImage>("QImage");
+	m_pool.setMaxThreadCount(2);
 }
 
 
@@ -373,7 +374,8 @@ QPixmap CoverCache::cover(const QString& filename)
 
 	loadCustomCovers();
 	m_pending.insert(filename);
-	QThreadPool::globalInstance()->start(new CoverLoadTask(this, filename, m_custom.value(filename)));
+	// The newest request runs first: it is the one that is visible right now while scrolling
+	m_pool.start(new CoverLoadTask(this, filename, m_custom.value(filename)), ++m_priority);
 	return QPixmap();
 }
 

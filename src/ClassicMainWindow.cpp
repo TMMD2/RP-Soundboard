@@ -313,8 +313,8 @@ ClassicMainWindow::ClassicMainWindow(ConfigModel* model, QWidget* parent /*= 0*/
 
 	m_model->addObserver(&m_modelObserver);
 
-	/* Force configuration 0 */
-	setConfiguration(0);
+	// Show the configuration that is active right now (the interface can be created while the plugin is running)
+	setConfiguration(m_model->getConfiguration());
 
 	applyTheme(m_model->getThemeMode());
 }

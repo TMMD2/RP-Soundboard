@@ -316,10 +316,29 @@ void MainWindow::buildUi()
 	m_navGroup->button(0)->setChecked(true);
 	setPage(0);
 
-	// The original interface (built from MainWindow.ui) shares the model with the new one
+	// The original interface is only created when it is shown (see setClassicUi), because it updates
+	// hundreds of buttons on every change of the model and would slow the new interface down
+}
+
+
+void MainWindow::ensureClassic()
+{
+	if (m_classic)
+		return;
 	m_classic = new ClassicMainWindow(m_model, m_uiStack);
 	m_uiStack->addWidget(m_classic);
 	connect(m_classic, &ClassicMainWindow::configurationChanged, this, &MainWindow::onClassicConfigChanged);
+	m_classic->setServerConnected(m_connected);
+}
+
+
+void MainWindow::destroyClassic()
+{
+	if (!m_classic)
+		return;
+	m_uiStack->removeWidget(m_classic);
+	m_classic->deleteLater();
+	m_classic = nullptr;
 }
 
 
@@ -347,10 +366,17 @@ QWidget* MainWindow::createTopBar()
 	titles->setSpacing(0);
 	QLabel* title = new QLabel("RP Soundboard", bar);
 	title->setObjectName("appTitle");
-	QLabel* subtitle = new QLabel("Play " + symbol(0x2022) + " Roleplay " + symbol(0x2022) + " Enjoy", bar);
-	subtitle->setObjectName("appSubtitle");
+	title->setToolTip("Play " + symbol(0x2022) + " Roleplay " + symbol(0x2022) + " Enjoy");
+	QLabel* brand = new QLabel(
+		"Copyrighted By VcTs.ir  |  Site: <a href=\"https://ViceCityCo.ir\" style=\"color:#a855f7;text-decoration:none;\">"
+		"ViceCityCo.ir</a>",
+		bar
+	);
+	brand->setObjectName("brand");
+	brand->setTextFormat(Qt::RichText);
+	brand->setOpenExternalLinks(true);
 	titles->addWidget(title);
-	titles->addWidget(subtitle);
+	titles->addWidget(brand);
 	l->addLayout(titles);
 
 	m_search = new QLineEdit(bar);
@@ -433,11 +459,6 @@ QWidget* MainWindow::createSidebar()
 
 	l->addStretch(1);
 
-	QLabel* copyright = new QLabel("CopyRighted By ViceCity 2026", side);
-	copyright->setObjectName("muted");
-	copyright->setWordWrap(true);
-	copyright->setAlignment(Qt::AlignCenter);
-	l->addWidget(copyright);
 	return side;
 }
 
@@ -783,6 +804,16 @@ QWidget* MainWindow::createPlayerBar()
 	m_replaySpin->setFixedWidth(64);
 	m_replaySpin->setToolTip("How many extra times every sound is repeated (0 = play once)");
 
+	QLabel* speedLabel = new QLabel("Speed", bar);
+	m_speedBox = new QComboBox(bar);
+	const char* speedNames[] = {"0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x", "2x"};
+	const double speedValues[] = {0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0};
+	for (int i = 0; i < 7; ++i)
+		m_speedBox->addItem(speedNames[i], speedValues[i]);
+	m_speedBox->setCurrentIndex(2);
+	m_speedBox->setFixedWidth(70);
+	m_speedBox->setToolTip("Playback speed of the sound (the pitch changes with it)");
+
 	QHBoxLayout* buttons = new QHBoxLayout();
 	buttons->setSpacing(12);
 	buttons->addWidget(m_shuffleButton);
@@ -791,6 +822,8 @@ QWidget* MainWindow::createPlayerBar()
 	buttons->addWidget(m_pauseBtn);
 	buttons->addWidget(m_nextBtn);
 	buttons->addStretch(1);
+	buttons->addWidget(speedLabel);
+	buttons->addWidget(m_speedBox);
 	buttons->addWidget(replayLabel);
 	buttons->addWidget(m_replaySpin);
 	center->addLayout(buttons);
@@ -886,6 +919,7 @@ QWidget* MainWindow::createPlayerBar()
 	connect(m_shuffleButton, &QToolButton::toggled, this, &MainWindow::onShuffleToggled);
 	connect(m_replaySpin, QOverload<int>::of(&QSpinBox::valueChanged), this, &MainWindow::onReplayChanged);
 
+	connect(m_speedBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::onSpeedChanged);
 	connect(m_levelBtn, &QPushButton::clicked, this, &MainWindow::onFadeToLevel);
 	connect(m_levelResetBtn, &QPushButton::clicked, this, &MainWindow::onFadeToNormal);
 	if (QLineEdit* levelEdit = m_levelSpin->findChild<QLineEdit*>())
@@ -1009,8 +1043,10 @@ void MainWindow::setServerConnected(bool connected)
 			bubble->setTempHidden(!connected);
 
 	// Not the whole window, so the button that switches the interface keeps working
+	m_connected = connected;
 	m_modernRoot->setEnabled(connected);
-	m_classic->setServerConnected(connected);
+	if (m_classic)
+		m_classic->setServerConnected(connected);
 }
 
 
@@ -1697,6 +1733,14 @@ void MainWindow::onFadeToLevel()
 }
 
 
+void MainWindow::onSpeedChanged(int index)
+{
+	Sampler* sampler = sb_getSampler();
+	if (sampler && index >= 0)
+		sampler->setPlaybackRate(m_speedBox->itemData(index).toDouble());
+}
+
+
 void MainWindow::onFadeToNormal()
 {
 	Sampler* sampler = sb_getSampler();
@@ -1724,11 +1768,28 @@ QString MainWindow::queueItemName(const SoundInfo& info)
 QListWidgetItem* MainWindow::makeQueueItem(const SoundInfo& info)
 {
 	QListWidgetItem* item = new QListWidgetItem(queueItemName(info));
-	item->setData(Qt::UserRole, QVariant::fromValue(info));
+	const int key = m_queueNextKey++;
+	m_queueInfos.insert(key, info);
+	item->setData(Qt::UserRole, key);
 	item->setToolTip(info.filename);
 	item->setIcon(QIcon(makeCoverPixmap(CoverCache::instance().cover(info.filename), info.filename, 38, 8)));
 	item->setSizeHint(QSize(0, 48));
 	return item;
+}
+
+
+SoundInfo MainWindow::queueInfo(const QListWidgetItem* item) const
+{
+	return m_queueInfos.value(item->data(Qt::UserRole).toInt());
+}
+
+
+void MainWindow::dropQueueItem(QListWidgetItem* item)
+{
+	if (!item)
+		return;
+	m_queueInfos.remove(item->data(Qt::UserRole).toInt());
+	delete item;
 }
 
 
@@ -1739,7 +1800,7 @@ void MainWindow::refreshQueueIcons()
 	for (int i = 0; i < m_queueList->count(); ++i)
 	{
 		QListWidgetItem* item = m_queueList->item(i);
-		const SoundInfo info = item->data(Qt::UserRole).value<SoundInfo>();
+		const SoundInfo info = queueInfo(item);
 		item->setIcon(QIcon(makeCoverPixmap(CoverCache::instance().cover(info.filename), info.filename, 38, 8)));
 	}
 }
@@ -1791,11 +1852,11 @@ bool MainWindow::playQueueRow(int row)
 	while (row >= 0 && row < m_queueList->count())
 	{
 		QListWidgetItem* item = m_queueList->takeItem(row);
-		const SoundInfo info = item->data(Qt::UserRole).value<SoundInfo>();
+		const SoundInfo info = queueInfo(item);
 		const int result = sb_playFile(info);
 		if (result == 0)
 		{
-			delete item;
+			dropQueueItem(item);
 			updateQueueTitle();
 			return true;
 		}
@@ -1806,7 +1867,7 @@ bool MainWindow::playQueueRow(int row)
 			return false;
 		}
 		// The file could not be opened, skip it and try the one behind it
-		delete item;
+		dropQueueItem(item);
 		updateQueueTitle();
 	}
 	return false;
@@ -1946,7 +2007,7 @@ void MainWindow::onQueueRemove()
 	const int row = m_queueList->currentRow();
 	if (row < 0)
 		return;
-	delete m_queueList->takeItem(row);
+	dropQueueItem(m_queueList->takeItem(row));
 	updateQueueTitle();
 }
 
@@ -1954,6 +2015,7 @@ void MainWindow::onQueueRemove()
 void MainWindow::onQueueClear()
 {
 	m_queueList->clear();
+	m_queueInfos.clear();
 	updateQueueTitle();
 }
 
@@ -1979,7 +2041,7 @@ void MainWindow::onQueueContextMenu(const QPoint& point)
 	}
 	else if (chosen == actRemove)
 	{
-		delete m_queueList->takeItem(row);
+		dropQueueItem(m_queueList->takeItem(row));
 		updateQueueTitle();
 	}
 }
@@ -2326,17 +2388,23 @@ void MainWindow::onStyleButtonClicked()
 void MainWindow::setClassicUi(bool classic)
 {
 	m_classicUi = classic;
-	m_uiStack->setCurrentWidget(classic ? static_cast<QWidget*>(m_classic) : m_modernRoot);
+	m_uiActive = !classic;
 	m_classicStrip->setVisible(classic);
 
-	// Both interfaces listen to the sampler, but only the visible one decides what plays next
-	m_classic->setUiActive(classic);
-	m_uiActive = !classic;
-
 	if (classic)
+	{
+		ensureClassic();
+		m_classic->setUiActive(true);
+		m_uiStack->setCurrentWidget(m_classic);
 		m_queuePopup->hide();
+	}
 	else
+	{
+		m_uiStack->setCurrentWidget(m_modernRoot);
+		destroyClassic();
 		applyTheme(m_model->getThemeMode());
+		scheduleRefresh();
+	}
 }
 
 

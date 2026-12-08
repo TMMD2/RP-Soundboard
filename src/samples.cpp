@@ -113,11 +113,16 @@ int Sampler::fetchSamples(
 	// Muted for others: the samples are consumed (so the sound keeps running) but nothing is mixed into the stream
 	if (discard)
 	{
-		const int skip = std::min(count, sb.avail());
+		// At another speed more or fewer source frames are used up for the same amount of output
+		const double discardRate = (double)m_rate.load();
+		const double wanted = bs.frac + (double)count * discardRate;
+		const int skip = std::min((int)wanted, sb.avail());
+		bs.frac = skip < (int)wanted ? 0.0 : wanted - (double)skip;
 		bs.pos += skip;
 		bs.ramp = std::max<int64_t>(0, bs.ramp - skip);
 		sb.consume(nullptr, skip, true);
-		return skip;
+		m_lastConsumed = skip;
+		return std::max(1, (int)((double)skip / discardRate));
 	}
 
 	if (overLeft)
@@ -179,6 +184,62 @@ int Sampler::fetchSamples(
 		return g;
 	};
 
+	// Another speed than normal: read the input with linear interpolation, so every output frame can use a
+	// fractional position inside the input
+	const double rate = (double)m_rate.load();
+	if (rate == 1.0)
+		bs.frac = 0.0;
+	if (rate != 1.0 || bs.frac != 0.0)
+	{
+		const int avail = sb.avail();
+		const bool inputDone = m_inputFile && m_inputFile->done();
+		const int64_t basePos = bs.pos;
+		double pos = bs.frac;
+		int produced = 0;
+
+		while (produced < count)
+		{
+			const int i0 = (int)pos;
+			if (i0 >= avail)
+				break;
+			const bool haveNext = i0 + 1 < avail;
+			if (!haveNext && !inputDone)
+				break; // The next frame has not been decoded yet
+
+			const float t = (float)(pos - (double)i0);
+			const short* a = in + i0 * 2;
+			const short* b = haveNext ? a + 2 : a;
+			const float l = (float)a[0] + (float)(b[0] - a[0]) * t;
+			const float r = (float)a[1] + (float)(b[1] - a[1]) * t;
+
+			bs.pos = basePos + i0;
+			const float vf = needGain ? baseFactor * nextGain() : baseFactor;
+			if (channels == 1)
+			{
+				float sample = out[produced] + vf * (l + r) * 0.5f;
+				pm.process(sample);
+				out[produced] = pm.limit(sample, AMP_THRESH);
+			}
+			else
+			{
+				float sample0 = out[produced * channels + ciLeft] + vf * l;
+				float sample1 = out[produced * channels + ciRight] + vf * r;
+				pm.process(fabs(sample0) > fabs(sample1) ? sample0 : sample1);
+				out[produced * channels + ciLeft] = pm.limit(sample0, AMP_THRESH);
+				out[produced * channels + ciRight] = pm.limit(sample1, AMP_THRESH);
+			}
+			pos += rate;
+			++produced;
+		}
+
+		const int consumed = std::min(avail, (int)pos);
+		bs.frac = (int)pos > avail ? 0.0 : pos - (double)consumed;
+		bs.pos = basePos + consumed;
+		sb.consume(nullptr, consumed, true);
+		m_lastConsumed = consumed;
+		return produced;
+	}
+
 #ifdef MEASURE_PERFORMANCE
 	std::chrono::time_point<HighResClock> start, end;
 	start = HighResClock::now();
@@ -210,6 +271,7 @@ int Sampler::fetchSamples(
 	}
 
 	sb.consume(nullptr, write, true);
+	m_lastConsumed = write;
 
 #ifdef MEASURE_PERFORMANCE
 	end = HighResClock::now();
@@ -252,7 +314,7 @@ int Sampler::fetchInputSamples(short* samples, int count, int channels, bool* fi
 
 	// What is sent to the server defines how far the sound has been played
 	if (written > 0 && m_state == ePLAYING)
-		m_positionSamples += written;
+		m_positionSamples += m_lastConsumed;
 
 	// Fade out for stopping is done, the sound can be stopped now
 	if (m_fadingOut && m_state == ePLAYING && m_capState.ramp <= 0 && !m_fadeDoneEmitted.exchange(true))
@@ -297,7 +359,7 @@ int Sampler::fetchOutputSamples(
 
 	// Previews are only played locally, so the local playback defines the position
 	if (written > 0 && m_state == ePLAYING_PREVIEW)
-		m_positionSamples += written;
+		m_positionSamples += m_lastConsumed;
 
 	if (m_fadingOut && m_state == ePLAYING_PREVIEW && m_playState.ramp <= 0 && !m_fadeDoneEmitted.exchange(true))
 		emit fadeOutDone();
@@ -379,6 +441,12 @@ void Sampler::setMuteOthers(bool enabled)
 void Sampler::setFadeSeconds(int seconds)
 {
 	m_fadeSamples = std::max(0, seconds) * sampleRate;
+}
+
+
+void Sampler::setPlaybackRate(double rate)
+{
+	m_rate = (float)std::min(2.0, std::max(0.5, rate));
 }
 
 

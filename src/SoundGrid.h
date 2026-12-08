@@ -40,6 +40,7 @@ class SoundSlotModel : public QAbstractListModel
 
   public:
 	explicit SoundSlotModel(const ConfigModel* cfg, QObject* parent = nullptr);
+	~SoundSlotModel() override;
 
 	int rowCount(const QModelIndex& parent = QModelIndex()) const override;
 	QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
@@ -70,6 +71,7 @@ class SoundSlotModel : public QAbstractListModel
   private:
 	void loadPrefs();
 	void savePrefs();
+	void scheduleSave();
 
 	const ConfigModel* m_cfg;
 	int m_slots = 0;
@@ -78,6 +80,7 @@ class SoundSlotModel : public QAbstractListModel
 	mutable QHash<int, QString> m_hotkeyCache;
 	QSet<QString> m_favorites;
 	QStringList m_recents; // Newest first
+	QTimer* m_saveTimer = nullptr;
 };
 
 
@@ -211,6 +214,7 @@ class SoundGridView : public QListView
   private:
 	void updateGrid();
 	void setDropHover(int slot);
+	QModelIndex findPlayingIndex() const;
 
 	SoundCardDelegate* m_delegate;
 	QTimer* m_animTimer;
@@ -219,4 +223,6 @@ class SoundGridView : public QListView
 	bool m_paused = false;
 	int m_phase = 0;
 	bool m_hasPlaying = false;
+	QString m_playingFile;
+	QPersistentModelIndex m_playingIndex;
 };

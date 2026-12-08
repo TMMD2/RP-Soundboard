@@ -35,6 +35,11 @@ QFrame#sidebar, QFrame#rightPanel { background: @panel; border: 1px solid @borde
 QFrame#library { background: transparent; }
 QLabel#appTitle { font-size: 20px; font-weight: 700; }
 QLabel#appSubtitle, QLabel#muted { color: @muted; }
+QLabel#brand { color: @muted; font-size: 10px; }
+QComboBox { background: @input; border: 1px solid @border; border-radius: 8px; padding: 3px 8px; }
+QComboBox:hover { border-color: @accent2; }
+QComboBox::drop-down { border: none; width: 18px; }
+QComboBox QAbstractItemView { background: @panel; border: 1px solid @border; selection-background-color: @accent; selection-color: white; outline: none; }
 QLabel#sectionTitle { font-size: 15px; font-weight: 700; padding: 2px 4px; }
 QLabel#countLabel { color: @accent2; font-weight: 600; }
 QLabel#nowTitle { font-size: 14px; font-weight: 700; }

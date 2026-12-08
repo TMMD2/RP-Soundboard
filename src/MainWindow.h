@@ -18,6 +18,8 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QPointer>
+#include <QComboBox>
+#include <QHash>
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
@@ -95,6 +97,7 @@ class MainWindow : public QWidget
 	// Gradual fade of the running sound to a chosen level
 	void onFadeToLevel();
 	void onFadeToNormal();
+	void onSpeedChanged(int index);
 
 	void onQueueMove(int delta);
 	void onQueueRemove();
@@ -162,6 +165,10 @@ class MainWindow : public QWidget
 	void showQueuePopup();
 	void addToQueue(size_t buttonId);
 	QListWidgetItem* makeQueueItem(const SoundInfo& info);
+	SoundInfo queueInfo(const QListWidgetItem* item) const;
+	void dropQueueItem(QListWidgetItem* item);
+	void ensureClassic();
+	void destroyClassic();
 	void refreshQueueIcons();
 	void updateQueueTitle();
 	void sortQueue(int mode);
@@ -253,6 +260,7 @@ class MainWindow : public QWidget
 	QPushButton* m_nextBtn = nullptr;
 	QToolButton* m_shuffleButton = nullptr;
 	QSpinBox* m_replaySpin = nullptr;
+	QComboBox* m_speedBox = nullptr;
 	QSpinBox* m_levelSpin = nullptr;
 	QPushButton* m_levelBtn = nullptr;
 	QPushButton* m_levelResetBtn = nullptr;
@@ -273,6 +281,10 @@ class MainWindow : public QWidget
 	QueuePopup* m_queuePopup = nullptr;
 	QueueListWidget* m_queueList = nullptr;
 	bool m_queueAutoOpened = false;
+	// The queue items only hold a number, the sounds themselves live here. Custom types inside the items
+	// can not be serialized when the user drags items around, which made reordering unstable.
+	QHash<int, SoundInfo> m_queueInfos;
+	int m_queueNextKey = 1;
 	std::vector<int> m_shuffleBag;
 	int m_shuffleBagConfig = -1;
 	int m_lastShuffleIndex = -1;
@@ -282,6 +294,7 @@ class MainWindow : public QWidget
 	int m_levelTarget = 40;
 	int m_levelSeconds = 3;
 	bool m_dark = true;
+	bool m_connected = false; // last known connection state, handed to the original interface when it is created
 	bool m_uiActive = true; // false while the original interface is shown
 	bool m_classicUi = false; // true = the original interface is shown instead of the new one
 

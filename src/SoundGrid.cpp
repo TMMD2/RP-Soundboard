@@ -86,6 +86,25 @@ SoundSlotModel::SoundSlotModel(const ConfigModel* cfg, QObject* parent) :
 	m_cfg(cfg)
 {
 	loadPrefs();
+
+	// Favorites and recents are written a moment after the last change, not on every single sound
+	m_saveTimer = new QTimer(this);
+	m_saveTimer->setSingleShot(true);
+	m_saveTimer->setInterval(1500);
+	connect(m_saveTimer, &QTimer::timeout, this, [this]() { savePrefs(); });
+}
+
+
+SoundSlotModel::~SoundSlotModel()
+{
+	if (m_saveTimer && m_saveTimer->isActive())
+		savePrefs(); // Don't lose the last change
+}
+
+
+void SoundSlotModel::scheduleSave()
+{
+	m_saveTimer->start();
 }
 
 
@@ -235,7 +254,7 @@ void SoundSlotModel::toggleFavorite(const QString& file)
 		m_favorites.remove(file);
 	else
 		m_favorites.insert(file);
-	savePrefs();
+	scheduleSave();
 	refreshAll();
 }
 
@@ -248,7 +267,7 @@ void SoundSlotModel::addRecent(const QString& file)
 	m_recents.prepend(file);
 	while (m_recents.size() > kMaxRecents)
 		m_recents.removeLast();
-	savePrefs();
+	scheduleSave();
 	refreshAll();
 }
 
@@ -741,8 +760,25 @@ void SoundGridView::setListMode(bool list)
 }
 
 
+QModelIndex SoundGridView::findPlayingIndex() const
+{
+	if (m_playingFile.isEmpty() || !model())
+		return QModelIndex();
+	const int rows = model()->rowCount();
+	for (int i = 0; i < rows; ++i)
+	{
+		const QModelIndex idx = model()->index(i, 0);
+		if (idx.data(FileRole).toString() == m_playingFile)
+			return idx;
+	}
+	return QModelIndex();
+}
+
+
 void SoundGridView::setPlayingFile(const QString& file)
 {
+	m_playingFile = file;
+	m_playingIndex = QPersistentModelIndex(findPlayingIndex());
 	m_delegate->setPlayingFile(file);
 	m_hasPlaying = !file.isEmpty();
 	if (m_hasPlaying && !m_paused)
@@ -775,7 +811,12 @@ void SoundGridView::setDark(bool dark)
 void SoundGridView::onAnimTimer()
 {
 	m_delegate->setPhase(++m_phase);
-	viewport()->update();
+
+	// Only the playing card changes (equalizer), repainting everything every tick would be wasteful
+	if (!m_playingIndex.isValid() || m_playingIndex.data(FileRole).toString() != m_playingFile)
+		m_playingIndex = QPersistentModelIndex(findPlayingIndex());
+	if (m_playingIndex.isValid())
+		viewport()->update(visualRect(QModelIndex(m_playingIndex)));
 }
 
 
