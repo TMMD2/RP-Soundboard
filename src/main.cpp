@@ -217,7 +217,10 @@ void sb_openDialog()
 {
 	if (!configDialog)
 		configDialog = new MainWindow(configModel);
-	configDialog->showNormal();
+	if (!configDialog->isVisible())
+		configDialog->showMaximized();
+	else if (configDialog->isMinimized())
+		configDialog->setWindowState((configDialog->windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
 	configDialog->raise();
 	configDialog->activateWindow();
 

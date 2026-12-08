@@ -20,7 +20,11 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <functional>
 #include <QImage>
+#include <QInputDialog>
+#include <QMenu>
+#include <QScrollBar>
 #include <QLinearGradient>
 #include <QListWidgetItem>
 #include <QMessageBox>
@@ -165,8 +169,6 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 	/* Ensure resources are loaded */
 	Q_INIT_RESOURCE(qtres);
 
-	m_configButtons.fill(nullptr);
-	m_configHotkeyButtons.fill(nullptr);
 
 	setWindowTitle("RP Soundboard");
 	setMinimumSize(940, 600);
@@ -199,6 +201,9 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 
 	m_model->addObserver(&m_modelObserver);
 
+	// Shuffle never survives a TeamSpeak restart
+	m_model->setShuffle(false);
+
 	/* Force configuration 0 */
 	setConfiguration(0);
 
@@ -210,6 +215,8 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 
 MainWindow::~MainWindow()
 {
+	// TeamSpeak is closing: shuffle must be off next time
+	m_model->setShuffle(false);
 	m_model->remObserver(&m_modelObserver);
 }
 
@@ -599,7 +606,7 @@ QWidget* MainWindow::createSettingsPage()
 	m_rowsSpin = new QSpinBox(content);
 	m_rowsSpin->setRange(1, 100);
 	m_colsSpin = new QSpinBox(content);
-	m_colsSpin->setRange(1, 10);
+	m_colsSpin->setRange(1, 9999);
 	addRow(g1, "Rows", m_rowsSpin, "Rows times columns is the number of slots of this configuration (max 1000)");
 	addRow(g1, "Columns", m_colsSpin, "Rows times columns is the number of slots of this configuration (max 1000)");
 	m_slotsLabel = new QLabel("0 slots", content);
@@ -670,37 +677,32 @@ QWidget* MainWindow::createRightPanel()
 
 	m_configGroup = new QButtonGroup(this);
 	m_configGroup->setExclusive(true);
-	for (int i = 0; i < NUM_CONFIGS; i++)
-	{
-		QHBoxLayout* row = new QHBoxLayout();
-		row->setSpacing(4);
 
-		m_configButtons[i] = new QPushButton(QString("Config %1").arg(i + 1), panel);
-		m_configButtons[i]->setObjectName("cfg");
-		m_configButtons[i]->setCheckable(true);
-		m_configButtons[i]->setCursor(Qt::PointingHandCursor);
-		m_configGroup->addButton(m_configButtons[i], i);
+	// The list scrolls, so any number of configurations fits
+	QScrollArea* listScroll = new QScrollArea(panel);
+	listScroll->setWidgetResizable(true);
+	listScroll->setFrameShape(QFrame::NoFrame);
+	listScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	listScroll->setMinimumHeight(120);
+	m_configListHost = new QWidget();
+	m_configListHost->setObjectName("cfgHost");
+	m_configListHost->setAttribute(Qt::WA_StyledBackground, false);
+	listScroll->viewport()->setAutoFillBackground(false);
+	m_configListHost->setAutoFillBackground(false);
+	m_configListLayout = new QVBoxLayout(m_configListHost);
+	m_configListLayout->setContentsMargins(0, 0, 4, 0);
+	m_configListLayout->setSpacing(6);
+	m_configListLayout->addStretch(1);
+	listScroll->setWidget(m_configListHost);
+	l->addWidget(listScroll, 1);
 
-		m_configHotkeyButtons[i] = new QToolButton(panel);
-		m_configHotkeyButtons[i]->setObjectName("iconBtn");
-		m_configHotkeyButtons[i]->setCursor(Qt::PointingHandCursor);
-		m_configHotkeyButtons[i]->setIconSize(QSize(18, 18));
-		m_configHotkeyButtons[i]->setToolTipDuration(0);
-		m_configHotkeyButtons[i]->setToolTip("Set hotkey: " + getConfigShortcutString(i));
+	m_addConfigButton = new QPushButton("+  Add config", panel);
+	m_addConfigButton->setCursor(Qt::PointingHandCursor);
+	m_addConfigButton->setToolTip("Add a new configuration. Double-click a config to rename it, right-click to delete it.");
+	connect(m_addConfigButton, &QPushButton::clicked, this, &MainWindow::onAddConfig);
+	l->addWidget(m_addConfigButton);
 
-		row->addWidget(m_configButtons[i], 1);
-		row->addWidget(m_configHotkeyButtons[i]);
-		l->addLayout(row);
-
-		connect(m_configButtons[i], &QPushButton::clicked, this, [this, i]() { setConfiguration(i); });
-		connect(m_configHotkeyButtons[i], &QToolButton::clicked, this,
-				[this, i]()
-				{
-					char buf[16];
-					sb_getInternalConfigHotkeyName(i, buf);
-					ts3Functions.requestHotkeyInputDialog(getPluginID(), buf, i, this);
-				});
-	}
+	syncConfigList();
 
 	l->addSpacing(16);
 	QLabel* audio = new QLabel("Audio", panel);
@@ -716,7 +718,6 @@ QWidget* MainWindow::createRightPanel()
 	l->addWidget(m_muteLocallyCheck);
 	l->addWidget(m_muteMyselfCheck);
 	l->addWidget(m_muteOthersCheck);
-	l->addStretch(1);
 
 	connect(m_muteLocallyCheck, &QCheckBox::clicked, this, &MainWindow::onUpdateMuteLocally);
 	connect(m_muteMyselfCheck, &QCheckBox::clicked, this, &MainWindow::onUpdateMuteMyself);
@@ -728,6 +729,193 @@ QWidget* MainWindow::createRightPanel()
 			[this](const QPoint& point)
 			{ showSetHotkeyMenu(HOTKEY_MUTE_MYSELF, m_muteMyselfCheck->mapToGlobal(point)); });
 	return panel;
+}
+
+
+namespace
+{
+	// A config button that also reacts to a double-click (used for renaming)
+	class ConfigButton : public QPushButton
+	{
+	  public:
+		using QPushButton::QPushButton;
+		std::function<void()> onDoubleClick;
+
+	  protected:
+		void mouseDoubleClickEvent(QMouseEvent* evt) override
+		{
+			QPushButton::mouseDoubleClickEvent(evt);
+			if (onDoubleClick)
+				onDoubleClick();
+		}
+	};
+} // namespace
+
+
+QString MainWindow::configStatusText(int cfg) const
+{
+	if (m_model->hasCustomConfigName(cfg))
+		return QString("Configuration: %1").arg(m_model->getConfigName(cfg));
+	return QString("Configuration %1").arg(cfg + 1);
+}
+
+
+void MainWindow::addConfigRow(int i)
+{
+	QWidget* rowWidget = new QWidget(m_configListHost);
+	QHBoxLayout* row = new QHBoxLayout(rowWidget);
+	row->setContentsMargins(0, 0, 0, 0);
+	row->setSpacing(4);
+
+	ConfigButton* button = new ConfigButton(m_model->getConfigName(i), rowWidget);
+	button->setObjectName("cfg");
+	button->setCheckable(true);
+	button->setCursor(Qt::PointingHandCursor);
+	button->setToolTip("Click to open. Double-click to rename, right-click for more.");
+	button->setContextMenuPolicy(Qt::CustomContextMenu);
+	m_configGroup->addButton(button, i);
+	row->addWidget(button, 1);
+
+	QToolButton* hotkeyButton = nullptr;
+	if (i < NUM_CONFIG_HOTKEYS)
+	{
+		hotkeyButton = new QToolButton(rowWidget);
+		hotkeyButton->setObjectName("iconBtn");
+		hotkeyButton->setCursor(Qt::PointingHandCursor);
+		hotkeyButton->setIconSize(QSize(18, 18));
+		hotkeyButton->setToolTipDuration(0);
+		hotkeyButton->setToolTip("Set hotkey: " + getConfigShortcutString(i));
+		hotkeyButton->setIcon(makeGlyphIcon(Glyph::Keyboard, m_dark ? QColor(236, 232, 255) : QColor(30, 21, 54), 18));
+		row->addWidget(hotkeyButton);
+
+		connect(hotkeyButton, &QToolButton::clicked, this,
+				[this, i]()
+				{
+					char buf[16];
+					sb_getInternalConfigHotkeyName(i, buf);
+					ts3Functions.requestHotkeyInputDialog(getPluginID(), buf, i, this);
+				});
+	}
+
+	connect(button, &QPushButton::clicked, this, [this, i]() { setConfiguration(i); });
+	button->onDoubleClick = [this, i]() { renameConfig(i); };
+	connect(button, &QPushButton::customContextMenuRequested, this,
+			[this, i, button](const QPoint& pt)
+			{
+				QMenu menu(this);
+				QAction* rename = menu.addAction("Rename...");
+				QAction* reset = nullptr;
+				if (m_model->hasCustomConfigName(i))
+					reset = menu.addAction("Reset name");
+				menu.addSeparator();
+				QAction* del = menu.addAction("Delete config...");
+				del->setEnabled(m_model->getNumConfigs() > 1);
+				QAction* chosen = menu.exec(button->mapToGlobal(pt));
+				if (chosen == rename)
+					renameConfig(i);
+				else if (chosen && chosen == reset)
+					m_model->setConfigName(i, QString());
+				else if (chosen && chosen == del)
+					deleteConfig(i);
+			});
+
+	// Keep the new row above the stretch at the end of the list
+	m_configListLayout->insertWidget(m_configListLayout->count() - 1, rowWidget);
+	m_configRows.push_back(rowWidget);
+	m_configButtons.push_back(button);
+	m_configHotkeyButtons.push_back(hotkeyButton);
+}
+
+
+void MainWindow::syncConfigList()
+{
+	if (!m_configListLayout)
+		return;
+
+	const int wanted = m_model->getNumConfigs();
+
+	// Fewer configurations than rows (a smaller file was loaded)
+	while ((int)m_configButtons.size() > wanted)
+	{
+		m_configGroup->removeButton(m_configButtons.back());
+		delete m_configRows.back();
+		m_configRows.pop_back();
+		m_configButtons.pop_back();
+		m_configHotkeyButtons.pop_back();
+	}
+	while ((int)m_configButtons.size() < wanted)
+		addConfigRow((int)m_configButtons.size());
+
+	for (int i = 0; i < wanted; i++)
+	{
+		if (m_configButtons[i]->text() != m_model->getConfigName(i))
+			m_configButtons[i]->setText(m_model->getConfigName(i));
+		if (m_configHotkeyButtons[i])
+			m_configHotkeyButtons[i]->setToolTip("Set hotkey: " + getConfigShortcutString(i));
+	}
+
+	const int active = m_model->getConfiguration();
+	if (active >= 0 && active < (int)m_configButtons.size() && !m_configButtons[active]->isChecked())
+		m_configButtons[active]->setChecked(true);
+	if (m_statusLabel && active >= 0 && active < wanted)
+		m_statusLabel->setText(configStatusText(active));
+}
+
+
+void MainWindow::renameConfig(int index)
+{
+	if (index < 0 || index >= m_model->getNumConfigs())
+		return;
+	bool ok = false;
+	const QString name = QInputDialog::getText(
+		this, "Rename configuration", "Name (empty = default):", QLineEdit::Normal,
+		m_model->hasCustomConfigName(index) ? m_model->getConfigName(index) : QString(), &ok
+	);
+	if (ok)
+		m_model->setConfigName(index, name);
+}
+
+
+void MainWindow::deleteConfig(int index)
+{
+	if (index < 0 || index >= m_model->getNumConfigs() || m_model->getNumConfigs() <= 1)
+		return;
+
+	QMessageBox mb(
+		QMessageBox::Question, "Delete config",
+		QString("Delete \"%1\" with all its sound slots?").arg(m_model->getConfigName(index)), QMessageBox::NoButton, this
+	);
+	mb.setInformativeText("The sound files on your disk are not touched. Hotkeys of the configs after it move up by one.");
+	QPushButton* del = mb.addButton("Delete", QMessageBox::DestructiveRole);
+	mb.addButton("Cancel", QMessageBox::RejectRole);
+	mb.exec();
+	if (mb.clickedButton() != del)
+		return;
+
+	sb_stopPlayback();
+	m_model->removeConfiguration(index);
+	syncConfigList();
+	if (m_classic)
+		m_classic->syncConfiguration(m_model->getConfiguration());
+}
+
+
+void MainWindow::onAddConfig()
+{
+	const int idx = m_model->addConfiguration();
+	if (idx < 0)
+	{
+		QMessageBox::information(this, "Add config", "There can be at most 1000 configurations.");
+		return;
+	}
+	syncConfigList();
+	setConfiguration(idx);
+	if (m_configListHost && m_configListHost->parentWidget())
+	{
+		// Scroll the new config into view
+		if (QScrollArea* area = qobject_cast<QScrollArea*>(m_configListHost->parentWidget()->parentWidget()))
+			area->ensureWidgetVisible(m_configButtons[idx]);
+	}
 }
 
 
@@ -1012,7 +1200,7 @@ void MainWindow::resizeEvent(QResizeEvent* evt)
 
 void MainWindow::setConfiguration(int cfg)
 {
-	if (cfg < 0 || cfg >= NUM_CONFIGS)
+	if (cfg < 0 || cfg >= m_model->getNumConfigs() || cfg >= (int)m_configButtons.size())
 	{
 		logError("Invalid config id: %i", cfg);
 		return;
@@ -1020,7 +1208,7 @@ void MainWindow::setConfiguration(int cfg)
 
 	m_configButtons[cfg]->setChecked(true);
 	m_model->setConfiguration(cfg);
-	m_statusLabel->setText(QString("Configuration %1").arg(cfg + 1));
+	m_statusLabel->setText(configStatusText(cfg));
 	if (m_classic)
 		m_classic->syncConfiguration(cfg);
 }
@@ -1029,10 +1217,10 @@ void MainWindow::setConfiguration(int cfg)
 void MainWindow::onClassicConfigChanged(int cfg)
 {
 	// Selected in the original interface: show it here too (the model was already switched there)
-	if (cfg < 0 || cfg >= NUM_CONFIGS)
+	if (cfg < 0 || cfg >= (int)m_configButtons.size())
 		return;
 	m_configButtons[cfg]->setChecked(true);
-	m_statusLabel->setText(QString("Configuration %1").arg(cfg + 1));
+	m_statusLabel->setText(configStatusText(cfg));
 }
 
 void MainWindow::setServerConnected(bool connected)
@@ -2262,8 +2450,11 @@ void MainWindow::onHotkeyRecordedEvent(const char* keyword, const char* key)
 	int configId = -1;
 	if (sscanf(keyword, "config_%i", &configId) == 1)
 	{
-		if (configId >= 0 && configId < NUM_CONFIGS)
-			m_configHotkeyButtons[configId]->setToolTip("Set hotkey: " + sKey);
+		if (configId >= 0 && configId < (int)m_configHotkeyButtons.size())
+		{
+			if (m_configHotkeyButtons[configId])
+				m_configHotkeyButtons[configId]->setToolTip("Set hotkey: " + sKey);
+		}
 		else
 			logError("Invalid hotkey keyword: %s", keyword);
 	}
@@ -2294,6 +2485,12 @@ void MainWindow::onUpdateHotkeysDisabled(bool val)
 void MainWindow::showEvent(QShowEvent* evt)
 {
 	QWidget::showEvent(evt);
+
+	if (!m_shownOnce)
+	{
+		m_shownOnce = true;
+		setWindowState(windowState() | Qt::WindowMaximized);
+	}
 
 	m_slotModel->clearHotkeyCache();
 	applyWindowsTitleBarTheme(window(), themeIsDark(m_model->getThemeMode()));
@@ -2453,16 +2650,32 @@ void MainWindow::ModelObserver::notify(ConfigModel& model, ConfigModel::notifica
 		if (p.m_replaySpin->value() != model.getReplayCount())
 			p.m_replaySpin->setValue(model.getReplayCount());
 		break;
+	case ConfigModel::NOTIFY_SET_CONFIGS:
+		p.syncConfigList();
+		break;
 	case ConfigModel::NOTIFY_SET_SHUFFLE:
+		// A value loaded from the config file must never start playback or stay on after a restart
+		if (!p.m_shuffleStartupDone)
+		{
+			p.m_shuffleStartupDone = true;
+			if (model.getShuffle())
+			{
+				model.setShuffle(false);
+				break;
+			}
+		}
 		if (p.m_shuffleButton->isChecked() != model.getShuffle())
+		{
+			QSignalBlocker blocker(p.m_shuffleButton);
 			p.m_shuffleButton->setChecked(model.getShuffle());
+		}
 		break;
 	case ConfigModel::NOTIFY_SET_WINDOW_SIZE:
 	{
 		// Sizes saved by the old small window are ignored, the new interface needs more room
 		int w = 0, h = 0;
 		model.getWindowSize(&w, &h);
-		if (w >= p.minimumWidth() && h >= p.minimumHeight() && (p.width() != w || p.height() != h))
+		if (!p.isMaximized() && w >= p.minimumWidth() && h >= p.minimumHeight() && (p.width() != w || p.height() != h))
 			p.resize(w, h);
 	}
 	break;

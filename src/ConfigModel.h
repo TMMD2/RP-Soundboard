@@ -42,6 +42,7 @@ class ConfigModel
 		NOTIFY_SET_MUTE_OTHERS,
 		NOTIFY_SET_REPLAY_COUNT,
 		NOTIFY_SET_SHUFFLE,
+		NOTIFY_SET_CONFIGS, /* number of configurations or a configuration name changed */
 	};
 
 	class Observer
@@ -167,6 +168,17 @@ class ConfigModel
 	void setConfiguration(int config);
 	int getConfiguration();
 
+	/* Configurations can be added, renamed and removed at runtime (at least one stays) */
+	int getNumConfigs() const
+	{
+		return (int)m_sounds.size();
+	}
+	int addConfiguration();
+	bool removeConfiguration(int config);
+	QString getConfigName(int config) const; /* custom name or "Config N" */
+	bool hasCustomConfigName(int config) const;
+	void setConfigName(int config, const QString& name); /* empty = back to the default name */
+
 	const std::vector<SoundInfo>& sounds() const
 	{
 		return m_sounds[m_activeConfig];
@@ -195,15 +207,16 @@ class ConfigModel
 	}
 	void notify(notifications_e what, int data);
 	std::vector<SoundInfo> getInitialSounds();
-	std::vector<SoundInfo> readConfiguration(QSettings& settings, const QString& name);
+	std::vector<SoundInfo> readConfiguration(QSettings& settings, const QString& name, bool useInitialSounds);
 	void writeConfiguration(QSettings& settings, const QString& name, const std::vector<SoundInfo>& sounds);
 
 	std::vector<Observer*> m_obs;
-	std::array<std::vector<SoundInfo>, NUM_CONFIGS> m_sounds;
+	std::vector<std::vector<SoundInfo>> m_sounds;
+	std::vector<QString> m_configNames;
 	int m_activeConfig;
 
-	std::array<int, NUM_CONFIGS> m_rows;
-	std::array<int, NUM_CONFIGS> m_cols;
+	std::vector<int> m_rows;
+	std::vector<int> m_cols;
 	int m_volumeLocal;
 	int m_volumeRemote;
 	bool m_playbackLocal;

@@ -321,7 +321,7 @@ ClassicMainWindow::ClassicMainWindow(ConfigModel* model, QWidget* parent /*= 0*/
 
 void ClassicMainWindow::setConfiguration(int cfg)
 {
-	if (cfg < 0 || cfg >= NUM_CONFIGS)
+	if (cfg < 0 || cfg >= NUM_CONFIGS || cfg >= m_model->getNumConfigs())
 	{
 		logError("Invalid config id: %i", cfg);
 		return;
@@ -500,7 +500,7 @@ void ClassicMainWindow::createConfigButtons()
 	for (int i = 0; i < NUM_CONFIGS; i++)
 	{
 		m_configRadioButtons[i] = new QRadioButton(this);
-		m_configRadioButtons[i]->setText(QString("Config %1").arg(i + 1));
+		m_configRadioButtons[i]->setText(m_model->getConfigName(i));
 		m_configRadioButtons[i]->setProperty("configId", i);
 		m_configRadioButtons[i]->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 		ui->configsGrid->addWidget(m_configRadioButtons[i], 0, i, Qt::AlignCenter);
@@ -1734,9 +1734,26 @@ void ClassicMainWindow::ModelObserver::notify(ConfigModel& model, ConfigModel::n
 		if (p.m_replaySpin->value() != model.getReplayCount())
 			p.m_replaySpin->setValue(model.getReplayCount());
 		break;
+	case ConfigModel::NOTIFY_SET_CONFIGS:
+		// This interface only shows the first NUM_CONFIGS configurations
+		for (int i = 0; i < NUM_CONFIGS; i++)
+		{
+			const bool exists = i < model.getNumConfigs();
+			if (p.m_configRadioButtons[i])
+			{
+				p.m_configRadioButtons[i]->setText(model.getConfigName(i));
+				p.m_configRadioButtons[i]->setEnabled(exists);
+			}
+			if (p.m_configHotkeyButtons[i])
+				p.m_configHotkeyButtons[i]->setEnabled(exists);
+		}
+		break;
 	case ConfigModel::NOTIFY_SET_SHUFFLE:
 		if (p.m_shuffleButton->isChecked() != model.getShuffle())
+		{
+			QSignalBlocker blocker(p.m_shuffleButton);
 			p.m_shuffleButton->setChecked(model.getShuffle());
+		}
 		break;
 	case ConfigModel::NOTIFY_SET_WINDOW_SIZE:
 	{

@@ -21,8 +21,10 @@
 
 ConfigModel::ConfigModel()
 {
-	m_rows.fill(2);
-	m_cols.fill(5);
+	m_sounds.resize(NUM_CONFIGS);
+	m_configNames.resize(NUM_CONFIGS);
+	m_rows.assign(NUM_CONFIGS, 2);
+	m_cols.assign(NUM_CONFIGS, 5);
 	m_volumeLocal = 80;
 	m_volumeRemote = 80;
 	m_playbackLocal = true;
@@ -57,10 +59,23 @@ void ConfigModel::readConfig(const QString& file)
 
 	QSettings settings(path, QSettings::IniFormat);
 
-	for (int i = 0; i < NUM_CONFIGS; i++)
-		m_sounds[i] = readConfiguration(settings, i == 0 ? QString("files") : QString("files%1").arg(i + 1));
+	// Number of configurations (older files have exactly NUM_CONFIGS)
+	const int numConfigs = std::min(1000, std::max(1, settings.value("num_configs", NUM_CONFIGS).toInt()));
+	m_sounds.assign(numConfigs, std::vector<SoundInfo>());
+	m_configNames.assign(numConfigs, QString());
+	m_rows.assign(numConfigs, 2);
+	m_cols.assign(numConfigs, 5);
 
-	for (int i = 0; i < NUM_CONFIGS; i++)
+	for (int i = 0; i < numConfigs; i++)
+	{
+		// Only the original configurations get the example sounds when they are empty
+		m_sounds[i] = readConfiguration(
+			settings, i == 0 ? QString("files") : QString("files%1").arg(i + 1), i < NUM_CONFIGS
+		);
+		m_configNames[i] = settings.value(QString("config_name%1").arg(i + 1), QString()).toString();
+	}
+
+	for (int i = 0; i < numConfigs; i++)
 	{
 		m_rows[i] =
 			settings.value(i == 0 ? QString("num_rows") : QString("num_rows%1").arg(i + 1), i == 0 ? 2 : m_rows[0])
@@ -69,6 +84,8 @@ void ConfigModel::readConfig(const QString& file)
 			settings.value(i == 0 ? QString("num_cols") : QString("num_cols%1").arg(i + 1), i == 0 ? 5 : m_cols[0])
 				.toInt();
 	}
+	if (m_activeConfig >= numConfigs)
+		m_activeConfig = 0;
 	int volume_old = settings.value("volume", 50).toInt();
 	m_volumeLocal = settings.value("volumeLocal", volume_old).toInt();
 	m_volumeRemote = settings.value("volumeRemote", volume_old).toInt();
@@ -120,9 +137,17 @@ void ConfigModel::writeConfig(const QString& file)
 	settings.setValue("next_update_check", m_nextUpdateCheck);
 	settings.setValue("theme_mode", themeModeToString(m_themeMode));
 
-	for (int i = 0; i < NUM_CONFIGS; i++)
+	settings.setValue("num_configs", getNumConfigs());
+	for (int i = 0; i < getNumConfigs(); i++)
+	{
 		writeConfiguration(settings, i == 0 ? QString("files") : QString("files%1").arg(i + 1), m_sounds[i]);
-	for (int i = 0; i < NUM_CONFIGS; i++)
+		const QString key = QString("config_name%1").arg(i + 1);
+		if (m_configNames[i].isEmpty())
+			settings.remove(key);
+		else
+			settings.setValue(key, m_configNames[i]);
+	}
+	for (int i = 0; i < getNumConfigs(); i++)
 	{
 		settings.setValue(i == 0 ? QString("num_rows") : QString("num_rows%1").arg(i + 1), m_rows[i]);
 		settings.setValue(i == 0 ? QString("num_cols") : QString("num_cols%1").arg(i + 1), m_cols[i]);
@@ -130,12 +155,15 @@ void ConfigModel::writeConfig(const QString& file)
 }
 
 
-std::vector<SoundInfo> ConfigModel::readConfiguration(QSettings& settings, const QString& name)
+std::vector<SoundInfo> ConfigModel::readConfiguration(QSettings& settings, const QString& name, bool useInitialSounds)
 {
 	std::vector<SoundInfo> sounds;
 	int size = settings.beginReadArray(name);
 	if (size == 0)
-		sounds = getInitialSounds();
+	{
+		if (useInitialSounds)
+			sounds = getInitialSounds();
+	}
 	else
 	{
 		sounds.resize(size);
@@ -164,6 +192,8 @@ void ConfigModel::writeConfiguration(QSettings& settings, const QString& name, c
 
 void ConfigModel::setConfiguration(int config)
 {
+	if (config < 0 || config >= getNumConfigs())
+		return;
 	m_activeConfig = config;
 
 	/* Tell observers that our data changed */
@@ -173,6 +203,78 @@ void ConfigModel::setConfiguration(int config)
 int ConfigModel::getConfiguration()
 {
 	return m_activeConfig;
+}
+
+
+int ConfigModel::addConfiguration()
+{
+	if (getNumConfigs() >= 1000)
+		return -1;
+	m_sounds.push_back(std::vector<SoundInfo>());
+	m_configNames.push_back(QString());
+	m_rows.push_back(m_rows[0]);
+	m_cols.push_back(m_cols[0]);
+	writeConfig();
+	notify(NOTIFY_SET_CONFIGS, getNumConfigs());
+	return getNumConfigs() - 1;
+}
+
+
+bool ConfigModel::removeConfiguration(int config)
+{
+	if (config < 0 || config >= getNumConfigs() || getNumConfigs() <= 1)
+		return false;
+
+	const int oldCount = getNumConfigs();
+	m_sounds.erase(m_sounds.begin() + config);
+	m_configNames.erase(m_configNames.begin() + config);
+	m_rows.erase(m_rows.begin() + config);
+	m_cols.erase(m_cols.begin() + config);
+
+	// Keep the same position in the list, or the previous config if the last one was removed
+	if (m_activeConfig > config)
+		m_activeConfig--;
+	if (m_activeConfig >= getNumConfigs())
+		m_activeConfig = getNumConfigs() - 1;
+
+	writeConfig();
+
+	// The entries of the (now unused) last position must not stay in the file
+	{
+		QSettings settings(GetFullConfigPath(), QSettings::IniFormat);
+		const int last = oldCount - 1;
+		settings.remove(last == 0 ? QString("files") : QString("files%1").arg(last + 1));
+		settings.remove(last == 0 ? QString("num_rows") : QString("num_rows%1").arg(last + 1));
+		settings.remove(last == 0 ? QString("num_cols") : QString("num_cols%1").arg(last + 1));
+		settings.remove(QString("config_name%1").arg(last + 1));
+	}
+
+	notifyAllEvents();
+	return true;
+}
+
+
+QString ConfigModel::getConfigName(int config) const
+{
+	if (config >= 0 && config < getNumConfigs() && !m_configNames[config].isEmpty())
+		return m_configNames[config];
+	return QString("Config %1").arg(config + 1);
+}
+
+
+bool ConfigModel::hasCustomConfigName(int config) const
+{
+	return config >= 0 && config < getNumConfigs() && !m_configNames[config].isEmpty();
+}
+
+
+void ConfigModel::setConfigName(int config, const QString& name)
+{
+	if (config < 0 || config >= getNumConfigs())
+		return;
+	m_configNames[config] = name.trimmed().left(24);
+	writeConfig();
+	notify(NOTIFY_SET_CONFIGS, config);
 }
 
 QString ConfigModel::getFileName(int itemId) const
@@ -412,6 +514,7 @@ std::vector<SoundInfo> ConfigModel::getInitialSounds()
 
 void ConfigModel::notifyAllEvents()
 {
+	notify(NOTIFY_SET_CONFIGS, getNumConfigs());
 	// Notify all changes
 	for (int i = 0; i < numSounds(); i++)
 		notify(NOTIFY_SET_SOUND, i);

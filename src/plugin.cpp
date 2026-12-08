@@ -325,7 +325,7 @@ extern "C"
 		 * The description is shown in the clients hotkey dialog. */
 		int i;
 		int numKeys = 200;
-		int numExtra = NUM_CONFIGS + 6;
+		int numExtra = NUM_CONFIG_HOTKEYS + 6;
 		char kw[PLUGIN_HOTKEY_BUFSZ];
 		char desc[PLUGIN_HOTKEY_BUFSZ];
 
@@ -337,7 +337,7 @@ extern "C"
 			CREATE_HOTKEY(kw, desc);
 		}
 
-		for (i = 0; i < NUM_CONFIGS; i++)
+		for (i = 0; i < NUM_CONFIG_HOTKEYS; i++)
 		{
 			sb_getInternalConfigHotkeyName(i, kw);
 			sprintf(desc, "Activate sound config %i", i + 1);

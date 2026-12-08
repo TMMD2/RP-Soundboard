@@ -40,6 +40,7 @@ class ClassicMainWindow;
 class SoundGridView;
 class SoundSlotModel;
 class SoundFilterProxy;
+class QVBoxLayout;
 class QueuePopup;
 class QueueListWidget;
 
@@ -136,6 +137,12 @@ class MainWindow : public QWidget
 	QWidget* createLibraryPage();
 	QWidget* createSettingsPage();
 	QWidget* createRightPanel();
+	void syncConfigList();
+	void addConfigRow(int index);
+	void renameConfig(int index);
+	void deleteConfig(int index);
+	void onAddConfig();
+	QString configStatusText(int cfg) const;
 	QWidget* createPlayerBar();
 	void createQueuePopup();
 
@@ -235,9 +242,13 @@ class MainWindow : public QWidget
 	QPushButton* m_queueButton = nullptr;
 	QPushButton* m_themeButton = nullptr;
 	QPushButton* m_styleButton = nullptr;
-	std::array<QPushButton*, NUM_CONFIGS> m_configButtons;
-	std::array<QToolButton*, NUM_CONFIGS> m_configHotkeyButtons;
+	std::vector<QPushButton*> m_configButtons;
+	std::vector<QToolButton*> m_configHotkeyButtons; // nullptr for configs without a hotkey slot
+	std::vector<QWidget*> m_configRows;
 	QButtonGroup* m_configGroup = nullptr;
+	QVBoxLayout* m_configListLayout = nullptr;
+	QWidget* m_configListHost = nullptr;
+	QPushButton* m_addConfigButton = nullptr;
 	QCheckBox* m_muteLocallyCheck = nullptr;
 	QCheckBox* m_muteMyselfCheck = nullptr;
 	QCheckBox* m_muteOthersCheck = nullptr;
@@ -259,6 +270,8 @@ class MainWindow : public QWidget
 	QPushButton* m_pauseBtn = nullptr;
 	QPushButton* m_nextBtn = nullptr;
 	QToolButton* m_shuffleButton = nullptr;
+	bool m_shuffleStartupDone = false;
+	bool m_shownOnce = false;
 	QSpinBox* m_replaySpin = nullptr;
 	QComboBox* m_speedBox = nullptr;
 	QSpinBox* m_levelSpin = nullptr;

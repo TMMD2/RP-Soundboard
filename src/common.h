@@ -55,4 +55,5 @@ CAPI struct TS3Functions ts3Functions;
 #define CHANNELINFO_BUFSIZE 512
 #define RETURNCODE_BUFSIZE 128
 
-#define NUM_CONFIGS 4
+#define NUM_CONFIGS 4 /* default / minimum number of configurations */
+#define NUM_CONFIG_HOTKEYS 50 /* hotkeys that can be assigned to configurations (TeamSpeak fixes them at startup) */
