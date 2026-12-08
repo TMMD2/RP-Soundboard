@@ -1736,7 +1736,10 @@ void ClassicMainWindow::ModelObserver::notify(ConfigModel& model, ConfigModel::n
 		break;
 	case ConfigModel::NOTIFY_SET_SHUFFLE:
 		if (p.m_shuffleButton->isChecked() != model.getShuffle())
+		{
+			QSignalBlocker blocker(p.m_shuffleButton);
 			p.m_shuffleButton->setChecked(model.getShuffle());
+		}
 		break;
 	case ConfigModel::NOTIFY_SET_WINDOW_SIZE:
 	{

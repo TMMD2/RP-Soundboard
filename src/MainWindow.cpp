@@ -199,6 +199,9 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 
 	m_model->addObserver(&m_modelObserver);
 
+	// Shuffle never survives a TeamSpeak restart
+	m_model->setShuffle(false);
+
 	/* Force configuration 0 */
 	setConfiguration(0);
 
@@ -210,6 +213,8 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 
 MainWindow::~MainWindow()
 {
+	// TeamSpeak is closing: shuffle must be off next time
+	m_model->setShuffle(false);
 	m_model->remObserver(&m_modelObserver);
 }
 
@@ -599,7 +604,7 @@ QWidget* MainWindow::createSettingsPage()
 	m_rowsSpin = new QSpinBox(content);
 	m_rowsSpin->setRange(1, 100);
 	m_colsSpin = new QSpinBox(content);
-	m_colsSpin->setRange(1, 10);
+	m_colsSpin->setRange(1, 9999);
 	addRow(g1, "Rows", m_rowsSpin, "Rows times columns is the number of slots of this configuration (max 1000)");
 	addRow(g1, "Columns", m_colsSpin, "Rows times columns is the number of slots of this configuration (max 1000)");
 	m_slotsLabel = new QLabel("0 slots", content);
@@ -2295,6 +2300,12 @@ void MainWindow::showEvent(QShowEvent* evt)
 {
 	QWidget::showEvent(evt);
 
+	if (!m_shownOnce)
+	{
+		m_shownOnce = true;
+		setWindowState(windowState() | Qt::WindowMaximized);
+	}
+
 	m_slotModel->clearHotkeyCache();
 	applyWindowsTitleBarTheme(window(), themeIsDark(m_model->getThemeMode()));
 }
@@ -2454,15 +2465,28 @@ void MainWindow::ModelObserver::notify(ConfigModel& model, ConfigModel::notifica
 			p.m_replaySpin->setValue(model.getReplayCount());
 		break;
 	case ConfigModel::NOTIFY_SET_SHUFFLE:
+		// A value loaded from the config file must never start playback or stay on after a restart
+		if (!p.m_shuffleStartupDone)
+		{
+			p.m_shuffleStartupDone = true;
+			if (model.getShuffle())
+			{
+				model.setShuffle(false);
+				break;
+			}
+		}
 		if (p.m_shuffleButton->isChecked() != model.getShuffle())
+		{
+			QSignalBlocker blocker(p.m_shuffleButton);
 			p.m_shuffleButton->setChecked(model.getShuffle());
+		}
 		break;
 	case ConfigModel::NOTIFY_SET_WINDOW_SIZE:
 	{
 		// Sizes saved by the old small window are ignored, the new interface needs more room
 		int w = 0, h = 0;
 		model.getWindowSize(&w, &h);
-		if (w >= p.minimumWidth() && h >= p.minimumHeight() && (p.width() != w || p.height() != h))
+		if (!p.isMaximized() && w >= p.minimumWidth() && h >= p.minimumHeight() && (p.width() != w || p.height() != h))
 			p.resize(w, h);
 	}
 	break;
