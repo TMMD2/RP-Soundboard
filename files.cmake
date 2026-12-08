@@ -10,6 +10,17 @@ set(sources
 	src/MainWindow.cpp
 	src/MainWindow.h
 	src/MainWindow.ui
+	src/ClassicMainWindow.cpp
+	src/ClassicMainWindow.h
+	src/SoundGrid.cpp
+	src/SoundGrid.h
+	src/QueuePopup.cpp
+	src/QueuePopup.h
+	src/CoverCache.cpp
+	src/CoverCache.h
+	src/ModernStyle.cpp
+	src/ModernStyle.h
+	src/UiSettings.h
 	src/ConfigModel.cpp
 	src/ConfigModel.h
 	src/ExpandableSection.cpp
