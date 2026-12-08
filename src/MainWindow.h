@@ -259,8 +259,6 @@ class MainWindow : public QWidget
 	QPushButton* m_pauseBtn = nullptr;
 	QPushButton* m_nextBtn = nullptr;
 	QToolButton* m_shuffleButton = nullptr;
-	bool m_shuffleStartupDone = false;
-	bool m_shownOnce = false;
 	QSpinBox* m_replaySpin = nullptr;
 	QComboBox* m_speedBox = nullptr;
 	QSpinBox* m_levelSpin = nullptr;
